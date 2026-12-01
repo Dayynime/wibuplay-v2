@@ -34,6 +34,8 @@ import '../../redesign/z_kit.dart';
 import '../affinity/affinity_add_screen.dart';
 import '../affinity/affinity_strip.dart';
 import '../../components/rank_emblem.dart';
+import 'my_xp_card.dart';
+import 'profile_hud.dart';
 
 /// Buka profil publik user lain (dari Chat Global, Chat Teman, layar Teman).
 /// Port rute `profile/{targetUid}` di Zenime.
@@ -321,11 +323,18 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           left: 16,
           child: ProfileRankBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
         ),
-        // Gelembung bio di kanan, di bawah tombol menu.
+        // Kanan: gelembung bio + status aktif, di bawah tombol menu.
         Positioned(
           top: topPad + 64,
           right: 16,
-          child: ProfileBioBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              ProfileBioBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
+              const SizedBox(height: 6),
+              ActivityStatus(uid: uid, chip: true),
+            ],
+          ),
         ),
         Padding(
           padding: EdgeInsets.only(top: topPad + 28, bottom: 20),
@@ -370,65 +379,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 6),
-              ActivityStatus(uid: uid),
               const SizedBox(height: 10),
               // Baris kedua: nama clan, ID + centang, jumlah teman.
               ProfileMetaRow(uid: uid, userNumber: profile?.userNumber, premium: premium),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    JoinDateStat(firebaseUid: uid),
-                    _statDivider(),
-                    _stat(uniqueAnime, 'Anime Ditonton'),
-                    _statDivider(),
-                    _stat(history.length, 'Episode'),
-                    _statDivider(),
-                    _stat(commentCount, 'Komentar'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.groups,
-                        label: 'Clan',
-                        color: Colors.white,
-                        borderColor: const Color(0x59FFFFFF),
-                        onTap: () => Navigator.of(context)
-                            .push<void>(fadeRoute(const ClanBrowseScreen())),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.park_rounded,
-                        label: 'Pohon',
-                        color: const Color(0xFF4ADE80),
-                        borderColor: const Color(0x994ADE80),
-                        onTap: () => _openTree(name, avatarUrl),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.leaderboard,
-                        label: 'Leaderboard',
-                        color: AppColors.accentViolet,
-                        borderColor: AppColors.accentViolet.withValues(alpha: 0.6),
-                        onTap: () => Navigator.of(context)
-                            .push<void>(fadeRoute(const XpLeaderboardScreen())),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               if (!_isMe) ...[
                 const SizedBox(height: 14),
                 Padding(
@@ -436,10 +389,75 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                   child: _buildFriendActions(),
                 ),
               ],
-              const SizedBox(height: 12),
-              ProfileRankCard(uid: uid),
+              const SizedBox(height: 14),
+              // Kartu statistik bergaya HUD.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: HudCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                  child: Row(
+                    children: [
+                      JoinDateStat(firebaseUid: uid),
+                      _statDivider(),
+                      _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
+                      _statDivider(),
+                      _stat(history.length, 'Episode', Icons.layers_rounded),
+                      _statDivider(),
+                      _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 10),
-              AffinityStrip(uid: uid, name: name, canInvite: !_isMe && _relation is FriendRelationFriends),
+              MyXpCard(firebaseUid: uid),
+              const SizedBox(height: 10),
+              // Rank & Afinitas berdampingan.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 20,
+                      child: AffinityStrip(
+                        uid: uid,
+                        name: name,
+                        canInvite: !_isMe && _relation is FriendRelationFriends,
+                        compact: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: HudMenuCard(
+                  items: [
+                    HudMenuItem(
+                      icon: Icons.groups,
+                      label: 'Clan',
+                      color: const Color(0xFFC9CED8),
+                      onTap: () => Navigator.of(context)
+                          .push<void>(fadeRoute(const ClanBrowseScreen())),
+                    ),
+                    HudMenuItem(
+                      icon: Icons.park_rounded,
+                      label: 'Pohon',
+                      color: const Color(0xFF4ADE80),
+                      onTap: () => _openTree(name, avatarUrl),
+                    ),
+                    HudMenuItem(
+                      icon: Icons.leaderboard,
+                      label: 'Leaderboard',
+                      color: AppColors.accentViolet,
+                      onTap: () => Navigator.of(context)
+                          .push<void>(fadeRoute(const XpLeaderboardScreen())),
+                    ),
+                  ],
+                ),
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Padding(
@@ -458,14 +476,23 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     );
   }
 
-  Widget _stat(int value, String label) {
+  Widget _stat(int value, String label, [IconData? icon]) {
     return Expanded(
       child: Column(
         children: [
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: value),
-            duration: const Duration(milliseconds: 1200),
-            builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: AppColors.accentViolet),
+                const SizedBox(width: 4),
+              ],
+              TweenAnimationBuilder<int>(
+                tween: IntTween(begin: 0, end: value),
+                duration: const Duration(milliseconds: 1200),
+                builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+              ),
+            ],
           ),
           const SizedBox(height: 3),
           Text(
@@ -656,68 +683,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   // ------------------------------------------------------------------- tab
 
   Widget _buildTabs() {
-    final n = _tabs.length;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0x12FFFFFF)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth / n;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutQuint,
-                  left: _selectedTab * w,
-                  top: 0,
-                  bottom: 0,
-                  width: w,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < n; i++)
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _selectedTab = i),
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: Text(
-                                  _tabs[i],
-                                  style: TextStyle(
-                                    color: _selectedTab == i ? AppColors.textWhite : AppColors.textMuted,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+    return ProfileUnderlineTabs(
+      tabs: _tabs,
+      selected: _selectedTab,
+      onChanged: (i) => setState(() => _selectedTab = i),
     );
   }
 

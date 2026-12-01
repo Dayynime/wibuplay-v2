@@ -32,6 +32,7 @@ import '../tree/tree_screen.dart';
 import 'image_crop_screen.dart';
 import '../comments/comments_section.dart' show openCommentThreadFromProfile;
 import 'my_xp_card.dart';
+import 'profile_hud.dart';
 import 'profile_timeline.dart';
 import 'settings_screen.dart';
 import '../comic/comic_profile_section.dart';
@@ -231,75 +232,74 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               // Baris kedua: nama clan, ID + centang, jumlah teman.
               if (uid.isNotEmpty)
                 ProfileMetaRow(uid: uid, userNumber: profile?.userNumber, premium: premium),
-              const SizedBox(height: 20),
-              // Stat row flat (transparan): angka besar, label kecil, garis pemisah tipis.
+              // Bio langsung di bawah baris meta (satu baris + "selengkapnya").
+              if (uid.isNotEmpty) ProfileBioInline(uid: uid),
+              const SizedBox(height: 18),
+              // Kartu statistik bergaya HUD.
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    JoinDateStat(firebaseUid: uid, fallback: user?.metadata.creationTime?.toLocal()),
-                    _statDivider(),
-                    _stat(uniqueAnime, 'Anime Ditonton'),
-                    _statDivider(),
-                    _stat(history.length, 'Episode'),
-                    _statDivider(),
-                    _stat(commentCount, 'Komentar'),
-                  ],
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: HudCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                  child: Row(
+                    children: [
+                      JoinDateStat(firebaseUid: uid, fallback: user?.metadata.creationTime?.toLocal()),
+                      _statDivider(),
+                      _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
+                      _statDivider(),
+                      _stat(history.length, 'Episode', Icons.layers_rounded),
+                      _statDivider(),
+                      _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 18),
-              // Progress bar XP (tap = buka leaderboard).
+              const SizedBox(height: 10),
+              // Kartu Level (tap = buka leaderboard).
               if (uid.isNotEmpty) ...[
                 MyXpCard(firebaseUid: uid),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                // Rank & Afinitas berdampingan.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
+                      const SizedBox(width: 8),
+                      Expanded(flex: 20, child: AffinityStrip(uid: uid, name: name, compact: true)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
               ],
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.groups,
-                        label: 'Clan',
-                        color: Colors.white,
-                        borderColor: const Color(0x59FFFFFF),
-                        onTap: () => Navigator.of(context)
-                            .push<void>(fadeRoute(const ClanBrowseScreen())),
-                      ),
+                child: HudMenuCard(
+                  items: [
+                    HudMenuItem(
+                      icon: Icons.groups,
+                      label: 'Clan',
+                      color: const Color(0xFFC9CED8),
+                      onTap: () => Navigator.of(context)
+                          .push<void>(fadeRoute(const ClanBrowseScreen())),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.park_rounded,
-                        label: 'Pohon',
-                        color: const Color(0xFF4ADE80),
-                        borderColor: const Color(0x994ADE80),
-                        onTap: () => user == null
-                            ? _openLogin()
-                            : Navigator.of(context).push<void>(fadeRoute(const TreeScreen())),
-                      ),
+                    HudMenuItem(
+                      icon: Icons.park_rounded,
+                      label: 'Pohon',
+                      color: const Color(0xFF4ADE80),
+                      onTap: () => user == null
+                          ? _openLogin()
+                          : Navigator.of(context).push<void>(fadeRoute(const TreeScreen())),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ProfilePillButton(
-                        icon: Icons.leaderboard,
-                        label: 'Leaderboard',
-                        color: AppColors.accentViolet,
-                        borderColor: AppColors.accentViolet.withValues(alpha: 0.6),
-                        onTap: () => Navigator.of(context)
-                            .push<void>(fadeRoute(const XpLeaderboardScreen())),
-                      ),
+                    HudMenuItem(
+                      icon: Icons.leaderboard,
+                      label: 'Leaderboard',
+                      color: AppColors.accentViolet,
+                      onTap: () => Navigator.of(context)
+                          .push<void>(fadeRoute(const XpLeaderboardScreen())),
                     ),
                   ],
                 ),
               ),
-              // Afinitas: ringkasan ikatan, ketuk = halaman Afinitas.
-              if (uid.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ProfileRankCard(uid: uid),
-                const SizedBox(height: 10),
-                AffinityStrip(uid: uid, name: name),
-              ],
               // Edit Profil, Teman, dan Wallpaper Komentar dipindah ke Pengaturan
               // (ikon gear kanan atas). Di sini cuma tombol Masuk saat belum login.
               if (user == null) ...[
@@ -341,12 +341,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ],
           ),
         ),
-        // Kanan: gelembung bio (di bawah tombol kartu & pengaturan).
-        Positioned(
-          top: topPad + 64,
-          right: 16,
-          child: ProfileBioBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
-        ),
         // Kartu profil (simpan / bagikan sebagai gambar).
         if (uid.isNotEmpty)
           Positioned(
@@ -386,14 +380,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _stat(int value, String label) {
+  Widget _stat(int value, String label, [IconData? icon]) {
     return Expanded(
       child: Column(
         children: [
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: value),
-            duration: const Duration(milliseconds: 1200),
-            builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: AppColors.accentViolet),
+                const SizedBox(width: 4),
+              ],
+              TweenAnimationBuilder<int>(
+                tween: IntTween(begin: 0, end: value),
+                duration: const Duration(milliseconds: 1200),
+                builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+              ),
+            ],
           ),
           const SizedBox(height: 3),
           Text(
@@ -415,68 +418,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   /// Tab bergaya segmented (redesain Samudra): indikator pill yang bergeser
   /// halus ke tab terpilih.
   Widget _buildTabs() {
-    final n = _tabs.length;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0x12FFFFFF)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth / n;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutQuint,
-                  left: _selectedTab * w,
-                  top: 0,
-                  bottom: 0,
-                  width: w,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < n; i++)
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _selectedTab = i),
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: Text(
-                                  _tabs[i],
-                                  style: TextStyle(
-                                    color: _selectedTab == i ? AppColors.textWhite : AppColors.textMuted,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+    return ProfileUnderlineTabs(
+      tabs: _tabs,
+      selected: _selectedTab,
+      onChanged: (i) => setState(() => _selectedTab = i),
     );
   }
 
@@ -1374,6 +1319,70 @@ class ProfileMetaRow extends ConsumerWidget {
               ],
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Bio satu baris di bawah baris meta, dengan tautan "selengkapnya" untuk
+/// membuka seluruh isi. Tidak tampil kalau bio kosong.
+class ProfileBioInline extends ConsumerStatefulWidget {
+  const ProfileBioInline({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  ConsumerState<ProfileBioInline> createState() => _ProfileBioInlineState();
+}
+
+class _ProfileBioInlineState extends ConsumerState<ProfileBioInline> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bio = ref.watch(profileBioProvider(widget.uid)).valueOrNull?.trim();
+    if (bio == null || bio.isEmpty) return const SizedBox.shrink();
+    const style = TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final tp = TextPainter(
+            text: TextSpan(text: bio, style: style),
+            maxLines: 1,
+            textDirection: TextDirection.ltr,
+          )..layout(maxWidth: c.maxWidth);
+          final long = tp.didExceedMaxLines;
+          if (!long || _open) {
+            return GestureDetector(
+              onTap: long ? () => setState(() => _open = false) : null,
+              child: Text(bio, textAlign: TextAlign.center, style: style),
+            );
+          }
+          return GestureDetector(
+            onTap: () => setState(() => _open = true),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(width: 0),
+                Flexible(
+                  child: Text(bio, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'selengkapnya',
+                  style: TextStyle(
+                    color: AppColors.accentVioletLight,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                    decorationColor: AppColors.accentVioletLight,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

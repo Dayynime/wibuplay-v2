@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/affinity_models.dart';
 import '../../../providers.dart';
+import '../../components/rank_emblem.dart' show kProfileSideCardHeight;
 import '../../redesign/z_kit.dart';
 import '../profile/profile_screen.dart' show ProfileAvatar;
 import 'affinity_fx.dart';
@@ -13,11 +14,14 @@ import 'affinity_screen.dart';
 /// Baris "Afinitas" di header profil: cap 絆, jumlah ikatan, avatar bertumpuk.
 /// Ketuk = buka halaman Afinitas. Gagal memuat / belum login = disembunyikan.
 class AffinityStrip extends ConsumerWidget {
-  const AffinityStrip({super.key, required this.uid, this.name, this.canInvite = false});
+  const AffinityStrip({super.key, required this.uid, this.name, this.canInvite = false, this.compact = false});
 
   final String uid;
   final String? name;
   final bool canInvite;
+
+  /// Versi ringkas (kartu kotak) untuk ditaruh di samping kartu Rank.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,6 +33,104 @@ class AffinityStrip extends ConsumerWidget {
     final items = [...list.items]..sort((a, b) => b.points.compareTo(a.points));
     final shown = items.take(4).toList();
     final soul = list.ofType(AffinityType.soulmate).firstOrNull;
+
+    if (compact) {
+      return ZPress(
+        onTap: () async {
+          await openAffinityScreen(context, uid, name: name, canInvite: canInvite);
+          ref.invalidate(affinityListSafeProvider(uid));
+        },
+        child: Container(
+          height: kProfileSideCardHeight,
+          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF141821),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AffinitySeal(
+                    type: soul?.type ?? AffinityType.nakama,
+                    size: 30,
+                    stamp: false,
+                    beat: soul != null,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Flexible(
+                              child: Text('Afinitas',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AppColors.textWhite, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text('絆', style: ZFont.jp(size: 11, color: AppColors.textSecondary, letterSpacing: 0)),
+                          ],
+                        ),
+                        Text(
+                          own && list.incoming > 0
+                              ? '${list.incoming} ajakan baru'
+                              : (list.items.isEmpty ? 'Belum ada ikatan' : '${list.items.length} ikatan'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: own && list.incoming > 0 ? AppColors.accentVioletLight : AppColors.textSecondary,
+                            fontSize: 10.5,
+                            fontWeight: own && list.incoming > 0 ? FontWeight.w800 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+                ],
+              ),
+              const Spacer(),
+              if (shown.isNotEmpty)
+                Center(
+                  child: SizedBox(
+                    width: 20.0 * (shown.length - 1) + 30,
+                    height: 30,
+                    child: Stack(
+                      children: [
+                        for (var k = shown.length - 1; k >= 0; k--)
+                          Positioned(
+                            left: 20.0 * k,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: shown[k].type.color, width: 1.5),
+                              ),
+                              child: ProfileAvatar(
+                                url: shown[k].avatarUrl,
+                                seed: shown[k].otherUid,
+                                label: shown[k].displayName,
+                                size: 27,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Text(own ? 'Ajak teman' : '—',
+                    style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
+              const SizedBox(height: 2),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

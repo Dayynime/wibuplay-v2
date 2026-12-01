@@ -249,6 +249,9 @@ class _RankFxPainter extends CustomPainter {
   }
 }
 
+/// Tinggi kartu Rank & Afinitas versi ringkas (berdampingan di profil).
+const double kProfileSideCardHeight = 104;
+
 // ---------------------------------------------------------------------------
 // Kartu rank di profil
 // ---------------------------------------------------------------------------
@@ -256,9 +259,13 @@ class _RankFxPainter extends CustomPainter {
 /// Kartu rank di profil (sendiri & publik): lambang besar, nama rank, dan
 /// progress menuju rank berikutnya. Ketuk = daftar semua rank.
 class ProfileRankCard extends ConsumerWidget {
-  const ProfileRankCard({super.key, required this.uid});
+  const ProfileRankCard({super.key, required this.uid, this.compact = false});
 
   final String uid;
+
+  /// Versi ringkas untuk ditaruh berdampingan dengan kartu Afinitas
+  /// (tanpa padding luar, tinggi tetap [kProfileSideCardHeight]).
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -276,6 +283,82 @@ class ProfileRankCard extends ConsumerWidget {
         ? 1.0
         : (((level - tier.min) + levelFrac) / (next.min - tier.min)).clamp(0.0, 1.0).toDouble();
     final left = next == null ? 0 : next.min - level;
+
+    if (compact) {
+      return ZPress(
+        onTap: () => showRankListSheet(context, idx),
+        child: Container(
+          height: kProfileSideCardHeight,
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [tier.mid.withValues(alpha: 0.26), const Color(0xF0141821)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: tier.mid.withValues(alpha: 0.55)),
+          ),
+          child: Row(
+            children: [
+              RankEmblem(tier: idx, size: 58),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text('RANK',
+                        style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2)),
+                    ShaderMask(
+                      shaderCallback: (r) => LinearGradient(colors: [tier.hi, tier.mid]).createShader(r),
+                      child: Text(tier.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: SizedBox(
+                        height: 5,
+                        child: Stack(
+                          children: [
+                            Container(color: Colors.white.withValues(alpha: 0.10)),
+                            FractionallySizedBox(
+                              widthFactor: frac,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(colors: [tier.mid, (next ?? tier).mid]),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      next == null
+                          ? 'Lv ${_fmtNum(level)} · Rank tertinggi'
+                          : 'Lv ${_fmtNum(level)} · ${_fmtNum(left)} level lagi ke ${next.name}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 9.5, height: 1.25),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

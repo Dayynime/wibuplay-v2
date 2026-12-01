@@ -23,10 +23,13 @@ String formatLastSeen(DateTime t) {
 /// Status aktif user di profil: "● Sedang aktif" (real-time lewat Presence)
 /// atau "Aktif X menit lalu" (dari user_last_seen). Tidak ada data = kosong.
 class ActivityStatus extends ConsumerStatefulWidget {
-  const ActivityStatus({super.key, required this.uid, this.center = true});
+  const ActivityStatus({super.key, required this.uid, this.center = true, this.chip = false});
 
   final String uid;
   final bool center;
+
+  /// Tampil sebagai pil gelap (dipakai di pojok kanan header profil publik).
+  final bool chip;
 
   @override
   ConsumerState<ActivityStatus> createState() => _ActivityStatusState();
@@ -67,6 +70,20 @@ class _ActivityStatusState extends ConsumerState<ActivityStatus> {
   }
 
   Widget _row(bool on, String text) {
+    final row = _rowInner(on, text);
+    if (!widget.chip) return row;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0x8C0B0E14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+      ),
+      child: row,
+    );
+  }
+
+  Widget _rowInner(bool on, String text) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: widget.center ? MainAxisAlignment.center : MainAxisAlignment.start,
@@ -84,8 +101,8 @@ class _ActivityStatusState extends ConsumerState<ActivityStatus> {
         Text(
           text,
           style: TextStyle(
-            color: on ? _kOnline : AppColors.textMuted,
-            fontSize: 12,
+            color: on ? _kOnline : (widget.chip ? const Color(0xFFE6E9F0) : AppColors.textMuted),
+            fontSize: widget.chip ? 11.5 : 12,
             fontWeight: on ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
