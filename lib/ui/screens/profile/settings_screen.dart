@@ -28,6 +28,7 @@ import '../friends/friends_screen.dart';
 import '../wallpaper/wallpaper_screen.dart';
 import 'profile_screen.dart' show ProfileAvatar, showEditProfileSheet;
 import '../../glass/glass.dart';
+import '../../../data/local/local_store.dart';
 
 /// Halaman Pengaturan (dibuka dari ikon gear di pojok kanan atas Profil).
 ///
@@ -351,6 +352,21 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen>
                   onTap: () => _setLite(context, !lite),
                 );
               },
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: LocalStore.chatWallpaperOn,
+              builder: (context, on, _) => _SettingsRow(
+                icon: Icons.wallpaper_rounded,
+                title: 'Wallpaper di Chat',
+                subtitle: on
+                    ? 'Tampil: bubble & latar chat berwallpaper'
+                    : 'Mati: bubble polos, lebih ringan di HP kentang',
+                trailing: _AnimatedToggle(
+                  value: on,
+                  onChanged: (v) => ref.read(localStoreProvider).setShowChatWallpaper(v),
+                ),
+                onTap: () => ref.read(localStoreProvider).setShowChatWallpaper(!on),
+              ),
             ),
             _QualityRow(
               value: store.defaultQuality,

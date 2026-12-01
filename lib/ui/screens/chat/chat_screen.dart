@@ -40,6 +40,7 @@ import 'chat_pin.dart';
 import 'chat_reactions.dart';
 import 'chat_mention.dart';
 import '../../../data/chat_wallpaper_cache.dart';
+import '../../../data/local/local_store.dart';
 import 'wallpaper_bubble.dart';
 import '../../components/avatar_frame.dart';
 import '../../glass/glass.dart';
@@ -437,6 +438,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     Navigator.of(context).push<void>(fadeRoute(const FriendsScreen())),
                 icon: const Icon(Icons.people_alt_outlined, color: Colors.white),
               ),
+            // Matikan/nyalakan wallpaper chat (bubble + latar) untuk HP ini.
+            ValueListenableBuilder<bool>(
+              valueListenable: LocalStore.chatWallpaperOn,
+              builder: (context, on, _) => IconButton(
+                tooltip: on ? 'Matikan wallpaper chat' : 'Nyalakan wallpaper chat',
+                onPressed: () {
+                  ref.read(localStoreProvider).setShowChatWallpaper(!on);
+                  ScaffoldMessenger.maybeOf(context)
+                    ?..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(
+                      content: Text(on
+                          ? 'Wallpaper chat dimatikan. Chat jadi lebih ringan.'
+                          : 'Wallpaper chat dinyalakan.'),
+                    ));
+                },
+                icon: Icon(
+                  on ? Icons.wallpaper_rounded : Icons.hide_image_outlined,
+                  color: Colors.white,
+                ),
+              ),
+            ),
             // Pengaturan di pojok kanan atas -> Edit Profil Chat (sama dengan
             // ikon Settings di Chat Global Zenime).
             IconButton(
@@ -761,10 +783,14 @@ class ChatMessageBubble extends StatelessWidget {
     // user yang memasang wallpaper memakai bubble berlatar wallpaper.
     // Mode Ringan: bubble polos, wallpaper tidak dimuat sama sekali.
     if (LiteMode.of(context)) return _build(context, null);
+    // Wallpaper chat dimatikan user (Pengaturan / tombol di Chat): bubble polos.
     final cache = ChatWallpaperCache.instance;
     return ListenableBuilder(
-      listenable: cache,
-      builder: (context, _) => _build(context, cache.forUid(m.firebaseUid)),
+      listenable: Listenable.merge([cache, LocalStore.chatWallpaperOn]),
+      builder: (context, _) => _build(
+        context,
+        LocalStore.chatWallpaperOn.value ? cache.forUid(m.firebaseUid) : null,
+      ),
     );
   }
 
@@ -1500,6 +1526,13 @@ class _ChatBackground extends StatelessWidget {
     final u = url;
     // Mode Ringan: latar chat tanpa wallpaper.
     if (u == null || LiteMode.of(context)) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: LocalStore.chatWallpaperOn,
+      builder: (context, on, _) => on ? _bgStack(context, u) : child,
+    );
+  }
+
+  Widget _bgStack(BuildContext context, String u) {
     return Stack(
       fit: StackFit.expand,
       children: [

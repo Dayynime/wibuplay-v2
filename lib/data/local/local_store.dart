@@ -34,6 +34,7 @@ class LocalStore extends ChangeNotifier {
       _dlKey,
       DownloadedEpisodeEntity.fromJson,
     )..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    chatWallpaperOn.value = prefs.getBool(_chatWpKey) ?? true;
     return LocalStore._(prefs, favs, hist, dls);
   }
 
@@ -102,6 +103,22 @@ class LocalStore extends ChangeNotifier {
     } else {
       await _prefs.setString(_chatBgKey, url);
     }
+    notifyListeners();
+  }
+
+  // ---- Wallpaper di chat (bubble + latar), bisa dimatikan user HP kentang ----
+
+  static const String _chatWpKey = 'chat_wallpaper_on';
+
+  /// Static supaya bubble chat (StatelessWidget di dalam list) bisa membacanya
+  /// tanpa provider. Default: tampil.
+  static final ValueNotifier<bool> chatWallpaperOn = ValueNotifier<bool>(true);
+
+  bool get showChatWallpaper => chatWallpaperOn.value;
+
+  Future<void> setShowChatWallpaper(bool on) async {
+    chatWallpaperOn.value = on;
+    await _prefs.setBool(_chatWpKey, on);
     notifyListeners();
   }
 
