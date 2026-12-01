@@ -47,7 +47,9 @@ dependencies:
   lottie: ^3.1.2
   # Panggilan suara di catur mabar (WebRTC, audio saja).
   flutter_webrtc: ^1.6.2
-  livekit_client: ^2.3.5
+  # Minimal 2.14: versi 2.5.x gagal di-compile di Flutter 3.50 (null-safety
+  # lebih ketat). Tanpa batas bawah ini pub bisa mundur ke 2.5.0.
+  livekit_client: ^2.14.0
   # Minigame Ludo (web game di ludo.zenime.biz.id) dibuka lewat WebView.
   webview_flutter: ^4.10.0
   # Dipakai langsung untuk Hybrid Composition (scroll WebView lebih mulus).
