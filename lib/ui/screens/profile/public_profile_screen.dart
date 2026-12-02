@@ -299,7 +299,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Banner hanya di area identitas (avatar, nama, meta), pudar ke latar.
+        // topCenter: isi tetap di tengah walau lebarnya tidak penuh
+        // (mis. bio dibuka lewat "selengkapnya").
         Stack(
+      alignment: Alignment.topCenter,
       children: [
         Positioned.fill(
           child: _has(backdrop)
