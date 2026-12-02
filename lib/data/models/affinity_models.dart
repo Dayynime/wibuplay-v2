@@ -373,3 +373,70 @@ class AffinityDetail {
     );
   }
 }
+
+/// Satu orang di baris leaderboard afinitas.
+class AffinityLeaderUser {
+  const AffinityLeaderUser({required this.uid, this.username, this.avatarUrl, this.role});
+
+  final String uid;
+  final String? username;
+  final String? avatarUrl;
+  final String? role;
+
+  String get displayName => username ?? 'Pengguna Zenime';
+
+  static AffinityLeaderUser? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final uid = _str(raw['uid']);
+    if (uid == null) return null;
+    return AffinityLeaderUser(
+      uid: uid,
+      username: _str(raw['username']),
+      avatarUrl: _str(raw['avatar_url']),
+      role: _str(raw['role']),
+    );
+  }
+}
+
+/// Satu pasangan di leaderboard afinitas (urut poin tertinggi).
+class AffinityLeaderEntry {
+  const AffinityLeaderEntry({
+    required this.id,
+    required this.type,
+    required this.a,
+    required this.b,
+    this.points = 0,
+    this.level = 1,
+    this.since,
+  });
+
+  final String id;
+  final AffinityType type;
+  final AffinityLeaderUser a;
+  final AffinityLeaderUser b;
+  final int points;
+  final int level;
+  final DateTime? since;
+
+  int get days => since == null ? 0 : DateTime.now().difference(since!).inDays;
+
+  bool has(String? uid) => uid != null && (a.uid == uid || b.uid == uid);
+
+  static AffinityLeaderEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final t = AffinityType.fromKey(raw['type']?.toString());
+    final id = _str(raw['id']);
+    final a = AffinityLeaderUser.fromJson(raw['a']);
+    final b = AffinityLeaderUser.fromJson(raw['b']);
+    if (t == null || id == null || a == null || b == null) return null;
+    return AffinityLeaderEntry(
+      id: id,
+      type: t,
+      a: a,
+      b: b,
+      points: _int(raw['points']),
+      level: _int(raw['level'], 1),
+      since: DateTime.tryParse(raw['since']?.toString() ?? '')?.toLocal(),
+    );
+  }
+}

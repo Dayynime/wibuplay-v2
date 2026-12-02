@@ -11,19 +11,27 @@ import '../../components/user_level_badge.dart';
 import '../../components/rank_emblem.dart';
 import '../../redesign/podium_kit.dart';
 import '../../redesign/z_kit.dart';
+import '../affinity/affinity_leaderboard_tab.dart';
 
 /// Leaderboard XP (redesain): tiga kartu podium tinggi bergradien (perak,
 /// emas, perunggu) dengan karangan daun + peringkat, lalu panel daftar
 /// peringkat 4+ dengan lencana karangan daun di kanan. XP yang tampil adalah
 /// XP nonton BULAN BERJALAN (reset tiap tanggal 1 WIB); level tetap kumulatif.
-class XpLeaderboardScreen extends ConsumerWidget {
-  const XpLeaderboardScreen({super.key});
+class XpLeaderboardScreen extends ConsumerStatefulWidget {
+  const XpLeaderboardScreen({super.key, this.initialTab = 0});
+
+  /// 0 = XP, 1 = Afinitas.
+  final int initialTab;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final board = ref.watch(xpLeaderboardProvider);
-    final myUid = ref.watch(authUserProvider).valueOrNull?.uid;
+  ConsumerState<XpLeaderboardScreen> createState() => _XpLeaderboardScreenState();
+}
 
+class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
+  late int _tab = widget.initialTab.clamp(0, 1).toInt();
+
+  @override
+  Widget build(BuildContext context) {
     return GlassScaffold(
       backgroundColor: AppColors.backgroundDark,
       appBar: GlassAppBar(
@@ -36,14 +44,33 @@ class XpLeaderboardScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Leaderboard', style: ZFont.display(size: 18)),
-            const Text(
-              'XP bulan ini · reset tiap tanggal 1',
-              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
+            Text(
+              _tab == 0 ? 'XP bulan ini · reset tiap tanggal 1' : 'Pasangan dengan poin afinitas tertinggi',
+              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
             ),
           ],
         ),
       ),
-      body: board.when(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: ZPanelSegment(
+              labels: const ['XP', 'Afinitas'],
+              index: _tab,
+              onChanged: (i) => setState(() => _tab = i),
+            ),
+          ),
+          Expanded(child: _tab == 0 ? _xpBody(context) : const AffinityLeaderboardTab()),
+        ],
+      ),
+    );
+  }
+
+  Widget _xpBody(BuildContext context) {
+    final board = ref.watch(xpLeaderboardProvider);
+    final myUid = ref.watch(authUserProvider).valueOrNull?.uid;
+    return board.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.accentViolet, strokeWidth: 3),
         ),
@@ -129,7 +156,6 @@ class XpLeaderboardScreen extends ConsumerWidget {
             ),
           );
         },
-      ),
     );
   }
 }

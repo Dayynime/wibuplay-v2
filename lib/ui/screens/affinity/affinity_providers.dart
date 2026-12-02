@@ -52,3 +52,9 @@ void refreshAffinity(WidgetRef ref, {String? uid, String? otherUid}) {
   ref.invalidate(affinityIncomingProvider);
   ref.invalidate(affinityOutgoingProvider);
 }
+
+/// Leaderboard afinitas per jenis (null = semua).
+final affinityLeaderboardProvider =
+    FutureProvider.autoDispose.family<List<AffinityLeaderEntry>, AffinityType?>((ref, type) {
+  return ref.watch(affinityRepositoryProvider).leaderboard(type: type);
+});
