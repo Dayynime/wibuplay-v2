@@ -34,6 +34,7 @@ import '../../redesign/z_kit.dart';
 import '../affinity/affinity_add_screen.dart';
 import '../affinity/affinity_strip.dart';
 import '../../components/rank_emblem.dart';
+import '../../components/profile_effect.dart' show ProfileEffectOverlay;
 import 'my_xp_card.dart';
 import 'profile_hud.dart';
 
@@ -186,6 +187,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
               ],
             ),
           ),
+          // Efek profil menutupi seluruh layar, tidak ikut scroll.
+          Positioned.fill(child: ProfileEffectOverlay(uid: uid)),
           Positioned(
             top: MediaQuery.paddingOf(context).top + 8,
             left: 8,

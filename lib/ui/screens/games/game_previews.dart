@@ -58,7 +58,7 @@ final effectPreviewProvider = FutureProvider.autoDispose<ProfileEffectItem?>((re
   final eq = s.equipped;
   if (eq != null && eq.layers.isNotEmpty) return eq;
   final list = s.effects.where((e) => e.layers.isNotEmpty).toList()
-    ..sort((a, b) => b.price.compareTo(a.price));
+    ..sort((a, b) => b.tier.index.compareTo(a.tier.index));
   return list.isEmpty ? null : list.first;
 });
 

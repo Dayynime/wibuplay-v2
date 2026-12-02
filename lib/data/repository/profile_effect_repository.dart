@@ -12,7 +12,7 @@ class ProfileEffectException implements Exception {
   String toString() => message;
 }
 
-/// Efek Profil: baca publik lewat view PostgREST, aksi (beli/pasang)
+/// Efek Profil: baca publik lewat view PostgREST, aksi (spin/tukar/hadiah rank/pasang)
 /// lewat Edge Function `wibuplay-profile-effect` dengan Firebase ID Token.
 class ProfileEffectRepository {
   ProfileEffectRepository(this._dio);
@@ -76,10 +76,27 @@ class ProfileEffectRepository {
   Future<ProfileEffectState> getState() async =>
       ProfileEffectState.fromJson(await _call({'action': 'state'}, 'Gagal memuat efek'));
 
-  /// Mengembalikan saldo ZCoin terbaru.
-  Future<int> buy(String effectId) async {
-    final d = await _call({'action': 'buy', 'effect_id': effectId}, 'Gagal membeli efek');
-    return (d['balance'] as num?)?.toInt() ?? 0;
+  /// Ambil tiket harian. Mengembalikan jumlah tiket terbaru.
+  Future<int> daily() async {
+    final d = await _call({'action': 'daily'}, 'Gagal mengambil tiket');
+    return (d['tickets'] as num?)?.toInt() ?? 0;
+  }
+
+  /// [count] 1 atau 10, [pay] 'ticket' atau 'zcoin'.
+  Future<ProfileEffectSpinOutcome> spin(int count, String pay) async =>
+      ProfileEffectSpinOutcome.fromJson(
+          await _call({'action': 'spin', 'count': count, 'pay': pay}, 'Gagal spin efek'));
+
+  /// Tukar serpihan jadi efek pilihan. Mengembalikan sisa serpihan.
+  Future<int> exchange(String effectId) async {
+    final d = await _call({'action': 'exchange', 'effect_id': effectId}, 'Gagal menukar serpihan');
+    return (d['shards'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Ambil hadiah rank [rank] berupa efek [effectId].
+  Future<void> rankClaim(String rank, String effectId) async {
+    await _call({'action': 'rank_claim', 'rank': rank, 'effect_id': effectId},
+        'Gagal mengambil hadiah rank');
   }
 
   /// [effectId] null = lepas efek.

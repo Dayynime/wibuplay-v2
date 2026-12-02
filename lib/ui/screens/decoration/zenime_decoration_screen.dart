@@ -12,8 +12,9 @@ import '../games/game_previews.dart';
 import '../../components/name_deco_styles.dart';
 import '../level_badge/level_badge_shop_screen.dart';
 import '../name_deco/name_deco_shop_screen.dart';
+import '../profile_effect/profile_effect_screen.dart';
 
-/// Hub "Zenime Decoration": Border Avatar, Badge Level & Dekorasi Nama.
+/// Hub "Zenime Decoration": Border Avatar, Badge Level, Dekorasi Nama & Efek Profil.
 class ZenimeDecorationScreen extends ConsumerStatefulWidget {
   const ZenimeDecorationScreen({super.key});
 
@@ -70,6 +71,14 @@ class _ZenimeDecorationScreenState extends ConsumerState<ZenimeDecorationScreen>
       colors: const [Color(0xFF041A2A), Color(0xFF0E7490), Color(0xFFFF2A5F)],
       page: () => const NameDecoShopScreen(),
       preview: () => const NameDecoPreview(),
+    ),
+    _DecorItem(
+      title: 'Efek Profil',
+      info: 'Spin, hadiah rank & eksklusif Top Giver',
+      icon: Icons.auto_awesome_rounded,
+      colors: const [Color(0xFF1B0A2E), Color(0xFFB0306A), Color(0xFFF5C451)],
+      page: () => const ProfileEffectScreen(),
+      preview: () => const EffectPreview(),
     ),
   ];
 

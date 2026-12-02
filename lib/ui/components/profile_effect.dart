@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/lite_mode.dart';
 import '../../data/models/profile_effect_models.dart';
 import '../../data/repository/profile_effect_repository.dart';
 import '../../providers.dart';
@@ -100,7 +101,8 @@ class ProfileEffectOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (uid.isEmpty) return const SizedBox.shrink();
+    // Mode Ringan: efek animasi tidak diputar.
+    if (uid.isEmpty || LiteMode.of(context)) return const SizedBox.shrink();
     ref.read(profileEffectCacheProvider.notifier).request(uid);
     final effect = ref.watch(profileEffectCacheProvider.select((m) => m[uid]));
     return ProfileEffectView(effect: effect);

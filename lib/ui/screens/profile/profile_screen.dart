@@ -44,6 +44,7 @@ import '../../../data/models/avatar_frame_models.dart';
 import '../../glass/glass.dart';
 import '../../components/clan_tag_badge.dart';
 import '../../components/rank_emblem.dart';
+import '../../components/profile_effect.dart' show ProfileEffectOverlay;
 import '../../redesign/z_kit.dart';
 import '../affinity/affinity_strip.dart';
 
@@ -118,6 +119,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
+          // Efek profil menutupi seluruh layar, tidak ikut scroll.
+          Positioned.fill(child: ProfileEffectOverlay(uid: user?.uid ?? '')),
         ],
       ),
     );
