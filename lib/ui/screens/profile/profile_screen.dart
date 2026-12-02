@@ -161,7 +161,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final uniqueAnime = history.map((h) => h.movieId).toSet().length;
     final topPad = MediaQuery.paddingOf(context).top;
 
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Banner hanya di area identitas (avatar, nama, meta), pudar ke latar.
+        Stack(
       children: [
         Positioned.fill(
           child: _has(backdrop)
@@ -175,11 +179,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 // Gelap bertahap: banner tetap kelihatan di atas, teks jelas di bawah.
-                stops: [0, 0.3, 0.62, 1],
+                stops: [0, 0.35, 0.78, 1],
                 colors: [
                   Color(0x33000000),
                   Color(0x40000000),
-                  Color(0xCC0B0E14),
+                  Color(0xB30B0E14),
                   AppColors.backgroundDark,
                 ],
               ),
@@ -187,7 +191,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.only(top: topPad + 28, bottom: 20),
+          padding: EdgeInsets.only(top: topPad + 28, bottom: 18),
           child: Column(
             children: [
               ProfileHeroAvatar(
@@ -197,7 +201,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 label: name,
                 showXpRing: true,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
@@ -237,93 +241,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ProfileMetaRow(uid: uid, userNumber: profile?.userNumber, premium: premium),
               // Bio langsung di bawah baris meta (satu baris + "selengkapnya").
               if (uid.isNotEmpty) ProfileBioInline(uid: uid),
-              const SizedBox(height: 18),
-              // Kartu statistik bergaya HUD.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: HudCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-                  child: Row(
-                    children: [
-                      JoinDateStat(firebaseUid: uid, fallback: user?.metadata.creationTime?.toLocal()),
-                      _statDivider(),
-                      _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
-                      _statDivider(),
-                      _stat(history.length, 'Episode', Icons.layers_rounded),
-                      _statDivider(),
-                      _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Kartu Level (tap = buka leaderboard).
-              if (uid.isNotEmpty) ...[
-                MyXpCard(firebaseUid: uid),
-                const SizedBox(height: 10),
-                // Rank & Afinitas berdampingan.
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
-                      const SizedBox(width: 8),
-                      Expanded(flex: 20, child: AffinityStrip(uid: uid, name: name, compact: true)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: HudMenuCard(
-                  items: [
-                    HudMenuItem(
-                      icon: Icons.groups,
-                      label: 'Clan',
-                      color: const Color(0xFFC9CED8),
-                      onTap: () => Navigator.of(context)
-                          .push<void>(fadeRoute(const ClanBrowseScreen())),
-                    ),
-                    HudMenuItem(
-                      icon: Icons.park_rounded,
-                      label: 'Pohon',
-                      color: const Color(0xFF4ADE80),
-                      onTap: () => user == null
-                          ? _openLogin()
-                          : Navigator.of(context).push<void>(fadeRoute(const TreeScreen())),
-                    ),
-                    HudMenuItem(
-                      icon: Icons.leaderboard,
-                      label: 'Leaderboard',
-                      color: AppColors.accentViolet,
-                      onTap: () => Navigator.of(context)
-                          .push<void>(fadeRoute(const XpLeaderboardScreen())),
-                    ),
-                  ],
-                ),
-              ),
-              // Edit Profil, Teman, dan Wallpaper Komentar dipindah ke Pengaturan
-              // (ikon gear kanan atas). Di sini cuma tombol Masuk saat belum login.
-              if (user == null) ...[
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: _openLogin,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.accentViolet,
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.login, size: 18),
-                      label: const Text('Masuk', style: TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -347,12 +264,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         // Kartu profil (simpan / bagikan sebagai gambar).
         if (uid.isNotEmpty)
           Positioned(
-            top: topPad + 8,
-            right: 64,
+            top: topPad + 10,
+            right: 60,
             child: Material(
-              color: const Color(0x59000000),
+              color: const Color(0x8C000000),
               shape: const CircleBorder(),
               child: IconButton(
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                padding: EdgeInsets.zero,
+                iconSize: 21,
                 onPressed: () => showProfileCard(
                   context,
                   uid: uid,
@@ -366,12 +286,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
         Positioned(
-          top: topPad + 8,
+          top: topPad + 10,
           right: 12,
           child: Material(
-            color: const Color(0x59000000),
+            color: const Color(0x8C000000),
             shape: const CircleBorder(),
             child: IconButton(
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              padding: EdgeInsets.zero,
+              iconSize: 21,
               onPressed: () => Navigator.of(context)
                   .push<void>(fadeRoute(const ProfileSettingsScreen())),
               tooltip: 'Pengaturan',
@@ -380,41 +303,110 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _stat(int value, String label, [IconData? icon]) {
-    return Expanded(
-      child: Column(
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 15, color: AppColors.accentViolet),
-                const SizedBox(width: 4),
+        ),
+        // Kartu statistik bergaya HUD.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: HudCard(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+            child: Row(
+              children: [
+                JoinDateStat(firebaseUid: uid, fallback: user?.metadata.creationTime?.toLocal(), icon: Icons.calendar_month_rounded),
+                _statDivider(),
+                _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
+                _statDivider(),
+                _stat(history.length, 'Episode', Icons.layers_rounded),
+                _statDivider(),
+                _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
               ],
-              TweenAnimationBuilder<int>(
-                tween: IntTween(begin: 0, end: value),
-                duration: const Duration(milliseconds: 1200),
-                builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Kartu Level (tap = buka leaderboard).
+        if (uid.isNotEmpty) ...[
+          MyXpCard(firebaseUid: uid),
+          const SizedBox(height: 10),
+          // Rank & Afinitas berdampingan.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
+                const SizedBox(width: 8),
+                Expanded(flex: 20, child: AffinityStrip(uid: uid, name: name, compact: true)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: HudMenuCard(
+            items: [
+              HudMenuItem(
+                icon: Icons.groups,
+                label: 'Clan',
+                color: const Color(0xFFC9CED8),
+                onTap: () => Navigator.of(context)
+                    .push<void>(fadeRoute(const ClanBrowseScreen())),
+              ),
+              HudMenuItem(
+                icon: Icons.park_rounded,
+                label: 'Pohon',
+                color: const Color(0xFF4ADE80),
+                onTap: () => user == null
+                    ? _openLogin()
+                    : Navigator.of(context).push<void>(fadeRoute(const TreeScreen())),
+              ),
+              HudMenuItem(
+                icon: Icons.leaderboard,
+                label: 'Leaderboard',
+                color: AppColors.accentViolet,
+                onTap: () => Navigator.of(context)
+                    .push<void>(fadeRoute(const XpLeaderboardScreen())),
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w500),
+        ),
+        // Edit Profil, Teman, dan Wallpaper Komentar dipindah ke Pengaturan
+        // (ikon gear kanan atas). Di sini cuma tombol Masuk saat belum login.
+        if (user == null) ...[
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _openLogin,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accentViolet,
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.login, size: 18),
+                label: const Text('Masuk', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _stat(int value, String label, IconData icon) {
+    return HudStat(
+      icon: icon,
+      label: label,
+      value: TweenAnimationBuilder<int>(
+        tween: IntTween(begin: 0, end: value),
+        duration: const Duration(milliseconds: 1200),
+        builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
       ),
     );
   }
 
-  Widget _statDivider() => Container(width: 1, height: 28, color: const Color(0x14FFFFFF));
+  Widget _statDivider() => Container(width: 1, height: 26, color: const Color(0x14FFFFFF));
 
   // -------------------------------------------------------------------- tab
 
@@ -1345,7 +1337,7 @@ class _ProfileBioInlineState extends ConsumerState<ProfileBioInline> {
   Widget build(BuildContext context) {
     final bio = ref.watch(profileBioProvider(widget.uid)).valueOrNull?.trim();
     if (bio == null || bio.isEmpty) return const SizedBox.shrink();
-    const style = TextStyle(color: AppColors.textSecondary, fontSize: 12.5, height: 1.4);
+    const style = TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5, height: 1.4);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
       child: LayoutBuilder(

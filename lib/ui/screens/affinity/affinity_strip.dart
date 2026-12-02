@@ -7,6 +7,7 @@ import '../../../providers.dart';
 import '../../components/rank_emblem.dart' show kProfileSideCardHeight;
 import '../../redesign/z_kit.dart';
 import '../profile/profile_screen.dart' show ProfileAvatar;
+import '../profile/profile_hud.dart' show HudEdgeAccents;
 import 'affinity_fx.dart';
 import 'affinity_providers.dart';
 import 'affinity_screen.dart';
@@ -35,98 +36,107 @@ class AffinityStrip extends ConsumerWidget {
     final soul = list.ofType(AffinityType.soulmate).firstOrNull;
 
     if (compact) {
+      final hot = own && list.incoming > 0;
       return ZPress(
         onTap: () async {
           await openAffinityScreen(context, uid, name: name, canInvite: canInvite);
           ref.invalidate(affinityListSafeProvider(uid));
         },
-        child: Container(
-          height: kProfileSideCardHeight,
-          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141821),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AffinitySeal(
-                    type: soul?.type ?? AffinityType.nakama,
-                    size: 30,
-                    stamp: false,
-                    beat: soul != null,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Flexible(
-                              child: Text('Afinitas',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: AppColors.textWhite, fontSize: 13.5, fontWeight: FontWeight.w800)),
-                            ),
-                            const SizedBox(width: 4),
-                            Text('絆', style: ZFont.jp(size: 11, color: AppColors.textSecondary, letterSpacing: 0)),
-                          ],
-                        ),
-                        Text(
-                          own && list.incoming > 0
-                              ? '${list.incoming} ajakan baru'
-                              : (list.items.isEmpty ? 'Belum ada ikatan' : '${list.items.length} ikatan'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: own && list.incoming > 0 ? AppColors.accentVioletLight : AppColors.textSecondary,
-                            fontSize: 10.5,
-                            fontWeight: own && list.incoming > 0 ? FontWeight.w800 : FontWeight.w500,
-                          ),
-                        ),
-                      ],
+        child: HudEdgeAccents(
+          color: AppColors.accentViolet,
+          bottomRight: true,
+          child: Container(
+            height: kProfileSideCardHeight,
+            padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141821),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    AffinitySeal(
+                      type: soul?.type ?? AffinityType.nakama,
+                      size: 28,
+                      stamp: false,
+                      beat: soul != null,
                     ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
-                ],
-              ),
-              const Spacer(),
-              if (shown.isNotEmpty)
-                Center(
-                  child: SizedBox(
-                    width: 20.0 * (shown.length - 1) + 30,
-                    height: 30,
-                    child: Stack(
-                      children: [
-                        for (var k = shown.length - 1; k >= 0; k--)
-                          Positioned(
-                            left: 20.0 * k,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: shown[k].type.color, width: 1.5),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Flexible(
+                                child: Text('Afinitas',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.textWhite,
+                                        fontSize: 15,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w800)),
                               ),
-                              child: ProfileAvatar(
-                                url: shown[k].avatarUrl,
-                                seed: shown[k].otherUid,
-                                label: shown[k].displayName,
-                                size: 27,
-                              ),
+                              const SizedBox(width: 4),
+                              Text('絆', style: ZFont.jp(size: 12, color: AppColors.textSecondary, letterSpacing: 0)),
+                            ],
+                          ),
+                          Text(
+                            hot
+                                ? '${list.incoming} ajakan baru'
+                                : (list.items.isEmpty ? 'Belum ada ikatan' : '${list.items.length} ikatan'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: hot ? AppColors.accentVioletLight : AppColors.textSecondary,
+                              fontSize: 11,
+                              height: 1.2,
+                              fontWeight: hot ? FontWeight.w800 : FontWeight.w500,
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                )
-              else
-                Text(own ? 'Ajak teman' : '—',
-                    style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
-              const SizedBox(height: 2),
-            ],
+                    const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+                  ],
+                ),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.only(left: 18),
+                  child: shown.isNotEmpty
+                      ? SizedBox(
+                          width: 19.0 * (shown.length - 1) + 26,
+                          height: 26,
+                          child: Stack(
+                            children: [
+                              for (var k = shown.length - 1; k >= 0; k--)
+                                Positioned(
+                                  left: 19.0 * k,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: shown[k].type.color, width: 1.5),
+                                    ),
+                                    child: ProfileAvatar(
+                                      url: shown[k].avatarUrl,
+                                      seed: shown[k].otherUid,
+                                      label: shown[k].displayName,
+                                      size: 23,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        )
+                      : Text(own ? 'Ajak teman' : '—',
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
+                ),
+              ],
+            ),
           ),
         ),
       );

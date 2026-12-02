@@ -108,10 +108,10 @@ class HudCornerTag extends StatelessWidget {
       clipper: const _SlantLeftClipper(),
       child: Container(
         color: AppColors.accentViolet,
-        padding: const EdgeInsets.fromLTRB(18, 5, 14, 5),
+        padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
         child: Text(
           text,
-          style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900),
+          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
         ),
       ),
     );
@@ -147,7 +147,7 @@ class HudMenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HudCard(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
       child: Column(
         children: [
           for (var i = 0; i < items.length; i++) ...[
@@ -166,32 +166,33 @@ class HudMenuCard extends StatelessWidget {
         onTap: it.onTap,
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+          padding: const EdgeInsets.fromLTRB(10, 4, 8, 4),
           child: Row(
             children: [
               Container(
                 width: 3,
-                height: 22,
+                height: 18,
                 decoration: BoxDecoration(color: AppColors.accentViolet, borderRadius: BorderRadius.circular(2)),
               ),
               const SizedBox(width: 10),
               Container(
                 width: 34,
-                height: 34,
+                height: 23,
                 decoration: BoxDecoration(
                   color: it.color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                child: Icon(it.icon, size: 19, color: it.color),
+                child: Icon(it.icon, size: 16, color: it.color),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   it.label,
+                  maxLines: 1,
                   style: const TextStyle(color: AppColors.textWhite, fontSize: 14.5, fontWeight: FontWeight.w800),
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
             ],
           ),
         ),
@@ -275,4 +276,118 @@ class ProfileUnderlineTabs extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Satu stat di kartu statistik profil: ikon merah di kiri, angka besar
+/// dengan label kecil di bawahnya. Mengecil sendiri kalau tempatnya sempit.
+class HudStat extends StatelessWidget {
+  const HudStat({super.key, required this.icon, required this.value, required this.label});
+
+  final IconData icon;
+  final Widget value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: AppColors.accentViolet),
+            const SizedBox(width: 6),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                value,
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 10.5, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Garis aksen HUD di tepi kartu (dipakai kartu Rank & Afinitas):
+/// [topRight] = garis di tepi atas sisi kanan, [bottomLeft] / [bottomRight]
+/// = garis di tepi bawah. Digambar di atas kartu, tidak menangkap sentuhan.
+class HudEdgeAccents extends StatelessWidget {
+  const HudEdgeAccents({
+    super.key,
+    required this.child,
+    required this.color,
+    this.topRight = false,
+    this.bottomLeft = false,
+    this.bottomRight = false,
+    this.radius = 12,
+  });
+
+  final Widget child;
+  final Color color;
+  final bool topRight;
+  final bool bottomLeft;
+  final bool bottomRight;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: _EdgeAccentPainter(color, topRight, bottomLeft, bottomRight, radius),
+      child: child,
+    );
+  }
+}
+
+class _EdgeAccentPainter extends CustomPainter {
+  _EdgeAccentPainter(this.color, this.topRight, this.bottomLeft, this.bottomRight, this.radius);
+
+  final Color color;
+  final bool topRight;
+  final bool bottomLeft;
+  final bool bottomRight;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final len = (s.width * 0.28).clamp(28.0, 70.0);
+    final r = radius;
+    if (topRight) {
+      final path = Path()
+        ..moveTo(s.width - r - len, 1)
+        ..lineTo(s.width - r, 1)
+        ..arcToPoint(Offset(s.width - 1, r), radius: Radius.circular(r - 1));
+      canvas.drawPath(path, p);
+    }
+    if (bottomLeft) {
+      final path = Path()
+        ..moveTo(1, s.height - r)
+        ..arcToPoint(Offset(r, s.height - 1), radius: Radius.circular(r - 1), clockwise: false)
+        ..lineTo(r + len, s.height - 1);
+      canvas.drawPath(path, p);
+    }
+    if (bottomRight) {
+      final path = Path()
+        ..moveTo(s.width - r - len, s.height - 1)
+        ..lineTo(s.width - r, s.height - 1)
+        ..arcToPoint(Offset(s.width - 1, s.height - r), radius: Radius.circular(r - 1), clockwise: false);
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EdgeAccentPainter o) =>
+      o.color != color || o.topRight != topRight || o.bottomLeft != bottomLeft || o.bottomRight != bottomRight;
 }

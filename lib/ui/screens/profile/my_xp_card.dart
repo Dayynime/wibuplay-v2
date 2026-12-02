@@ -59,29 +59,29 @@ class _MyXpCardState extends ConsumerState<MyXpCard>
           children: [
             Positioned(top: 0, right: 0, child: HudCornerTag(text: '$pct%')),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              padding: const EdgeInsets.fromLTRB(14, 7, 14, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 26,
-                        height: 26,
+                        width: 22,
+                        height: 22,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(color: AppColors.accentViolet, width: 2),
                         ),
-                        child: const Icon(Icons.star_rounded, size: 15, color: AppColors.accentViolet),
+                        child: const Icon(Icons.star_rounded, size: 13, color: AppColors.accentViolet),
                       ),
                       const SizedBox(width: 10),
                       Text(
                         'Level $level',
-                        style: const TextStyle(color: AppColors.textWhite, fontSize: 18, fontWeight: FontWeight.w900),
+                        style: const TextStyle(color: AppColors.textWhite, fontSize: 17, fontWeight: FontWeight.w900),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   // Bar merah membulat + kilau yang menyapu.
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
@@ -133,7 +133,7 @@ class _MyXpCardState extends ConsumerState<MyXpCard>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 5),
                   TweenAnimationBuilder<int>(
                     tween: IntTween(begin: 0, end: p.xpIntoLevel),
                     duration: const Duration(milliseconds: 1100),
@@ -143,7 +143,7 @@ class _MyXpCardState extends ConsumerState<MyXpCard>
                       '${(p.xpNeededForLevel - into).clamp(0, p.xpNeededForLevel)} XP lagi',
                       style: const TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),

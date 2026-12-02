@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers.dart';
 import '../redesign/z_kit.dart';
+import '../screens/profile/profile_hud.dart' show HudStat;
 
 /// Lama bergabung dalam bulan kalender penuh (14 Agu -> 16 Okt = 2).
 int monthsSince(DateTime join, [DateTime? now]) {
@@ -33,10 +34,13 @@ int monthsSince(DateTime join, [DateTime? now]) {
 /// [fallback] = tanggal cadangan kalau server belum ada datanya
 /// (Profil Saya kirim tanggal pembuatan akun Firebase).
 class JoinDateStat extends ConsumerWidget {
-  const JoinDateStat({super.key, required this.firebaseUid, this.fallback});
+  const JoinDateStat({super.key, required this.firebaseUid, this.fallback, this.icon});
 
   final String firebaseUid;
   final DateTime? fallback;
+
+  /// Diisi = gaya HUD (ikon kiri, angka + label di kanannya) lewat [HudStat].
+  final IconData? icon;
 
   static TextStyle get _valueStyle => ZFont.display(size: 20, height: 1.1);
 
@@ -59,6 +63,8 @@ class JoinDateStat extends ConsumerWidget {
         builder: (context, v, _) => Text('$v', style: _valueStyle),
       );
     }
+
+    if (icon != null) return HudStat(icon: icon!, value: value, label: label);
 
     return Expanded(
       child: Column(

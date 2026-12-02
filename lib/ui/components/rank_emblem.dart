@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/models/xp_models.dart';
 import '../../providers.dart';
 import '../redesign/z_kit.dart';
+import '../screens/profile/profile_hud.dart' show HudEdgeAccents;
 import '../../core/lite_mode.dart';
 
 /// Satu tingkat rank. Rank ditentukan otomatis dari level XP.
@@ -250,7 +251,7 @@ class _RankFxPainter extends CustomPainter {
 }
 
 /// Tinggi kartu Rank & Afinitas versi ringkas (berdampingan di profil).
-const double kProfileSideCardHeight = 104;
+const double kProfileSideCardHeight = 78;
 
 // ---------------------------------------------------------------------------
 // Kartu rank di profil
@@ -285,76 +286,84 @@ class ProfileRankCard extends ConsumerWidget {
     final left = next == null ? 0 : next.min - level;
 
     if (compact) {
+      final textColor = Color.lerp(tier.hi, Colors.white, 0.25)!;
       return ZPress(
         onTap: () => showRankListSheet(context, idx),
-        child: Container(
-          height: kProfileSideCardHeight,
-          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [tier.mid.withValues(alpha: 0.26), const Color(0xF0141821)],
+        child: HudEdgeAccents(
+          color: tier.mid,
+          topRight: true,
+          bottomLeft: true,
+          child: Container(
+            height: kProfileSideCardHeight,
+            padding: const EdgeInsets.fromLTRB(6, 4, 2, 4),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [tier.mid.withValues(alpha: 0.34), tier.mid.withValues(alpha: 0.10), const Color(0xF0141821)],
+              ),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tier.mid.withValues(alpha: 0.75), width: 1.2),
             ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: tier.mid.withValues(alpha: 0.55)),
-          ),
-          child: Row(
-            children: [
-              RankEmblem(tier: idx, size: 58),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('RANK',
-                        style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2)),
-                    ShaderMask(
-                      shaderCallback: (r) => LinearGradient(colors: [tier.hi, tier.mid]).createShader(r),
-                      child: Text(tier.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: SizedBox(
-                        height: 5,
-                        child: Stack(
-                          children: [
-                            Container(color: Colors.white.withValues(alpha: 0.10)),
-                            FractionallySizedBox(
-                              widthFactor: frac,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(colors: [tier.mid, (next ?? tier).mid]),
+            child: Row(
+              children: [
+                RankEmblem(tier: idx, size: 58),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('RANK',
+                          style: TextStyle(
+                              color: textColor.withValues(alpha: 0.85),
+                              fontSize: 8.5,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2)),
+                      ShaderMask(
+                        shaderCallback: (r) => LinearGradient(colors: [tier.hi, tier.mid]).createShader(r),
+                        child: Text(tier.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 18, height: 1.15, fontWeight: FontWeight.w900)),
+                      ),
+                      const SizedBox(height: 3),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: SizedBox(
+                          height: 5,
+                          child: Stack(
+                            children: [
+                              Container(color: Colors.white.withValues(alpha: 0.12)),
+                              FractionallySizedBox(
+                                widthFactor: frac,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(colors: [tier.mid, (next ?? tier).mid]),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      next == null
-                          ? 'Lv ${_fmtNum(level)} · Rank tertinggi'
-                          : 'Lv ${_fmtNum(level)} · ${_fmtNum(left)} level lagi ke ${next.name}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 9.5, height: 1.25),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        next == null
+                            ? 'Lv ${_fmtNum(level)} · Rank tertinggi'
+                            : 'Lv ${_fmtNum(level)} · ${_fmtNum(left)} level lagi ke ${next.name}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textColor, fontSize: 10, height: 1.2, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
-            ],
+                const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+              ],
+            ),
           ),
         ),
       );

@@ -190,12 +190,15 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           // Efek profil menutupi seluruh layar, tidak ikut scroll.
           Positioned.fill(child: ProfileEffectOverlay(uid: uid)),
           Positioned(
-            top: MediaQuery.paddingOf(context).top + 8,
-            left: 8,
+            top: MediaQuery.paddingOf(context).top + 10,
+            left: 12,
             child: Material(
-              color: const Color(0x59000000),
+              color: const Color(0x8C000000),
               shape: const CircleBorder(),
               child: IconButton(
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                padding: EdgeInsets.zero,
+                iconSize: 21,
                 onPressed: () => Navigator.of(context).maybePop(),
                 tooltip: 'Kembali',
                 icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -205,12 +208,18 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           // Laporkan / blokir profil orang lain.
           if (!_isMe && _myUid.isNotEmpty)
             Positioned(
-              top: MediaQuery.paddingOf(context).top + 8,
-              right: 8,
+              top: MediaQuery.paddingOf(context).top + 10,
+              right: 12,
               child: Material(
-                color: const Color(0x59000000),
+                color: const Color(0x8C000000),
                 shape: const CircleBorder(),
                 child: PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  iconSize: 21,
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(40, 40),
+                    minimumSize: const Size(40, 40),
+                  ),
                   tooltip: 'Lainnya',
                   color: AppColors.surfaceDark,
                   icon: const Icon(Icons.more_vert, color: Colors.white),
@@ -286,7 +295,11 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     final uniqueAnime = history.map((h) => h.movieId).toSet().length;
     final topPad = MediaQuery.paddingOf(context).top;
 
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Banner hanya di area identitas (avatar, nama, meta), pudar ke latar.
+        Stack(
       children: [
         Positioned.fill(
           child: _has(backdrop)
@@ -301,11 +314,11 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 // Gelap bertahap: banner tetap kelihatan di atas, teks jelas di bawah.
-                stops: [0, 0.3, 0.62, 1],
+                stops: [0, 0.35, 0.78, 1],
                 colors: [
                   Color(0x33000000),
                   Color(0x40000000),
-                  Color(0xCC0B0E14),
+                  Color(0xB30B0E14),
                   AppColors.backgroundDark,
                 ],
               ),
@@ -340,7 +353,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.only(top: topPad + 28, bottom: 20),
+          padding: EdgeInsets.only(top: topPad + 28, bottom: 18),
           child: Column(
             children: [
               ProfileHeroAvatar(
@@ -350,7 +363,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 label: name,
                 showXpRing: true,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
@@ -392,125 +405,107 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                   child: _buildFriendActions(),
                 ),
               ],
-              const SizedBox(height: 14),
-              // Kartu statistik bergaya HUD.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: HudCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-                  child: Row(
-                    children: [
-                      JoinDateStat(firebaseUid: uid),
-                      _statDivider(),
-                      _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
-                      _statDivider(),
-                      _stat(history.length, 'Episode', Icons.layers_rounded),
-                      _statDivider(),
-                      _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              MyXpCard(firebaseUid: uid),
-              const SizedBox(height: 10),
-              // Rank & Afinitas berdampingan.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 20,
-                      child: AffinityStrip(
-                        uid: uid,
-                        name: name,
-                        canInvite: !_isMe && _relation is FriendRelationFriends,
-                        compact: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: HudMenuCard(
-                  items: [
-                    HudMenuItem(
-                      icon: Icons.groups,
-                      label: 'Clan',
-                      color: const Color(0xFFC9CED8),
-                      onTap: () => Navigator.of(context)
-                          .push<void>(fadeRoute(const ClanBrowseScreen())),
-                    ),
-                    HudMenuItem(
-                      icon: Icons.park_rounded,
-                      label: 'Pohon',
-                      color: const Color(0xFF4ADE80),
-                      onTap: () => _openTree(name, avatarUrl),
-                    ),
-                    HudMenuItem(
-                      icon: Icons.leaderboard,
-                      label: 'Leaderboard',
-                      color: AppColors.accentViolet,
-                      onTap: () => Navigator.of(context)
-                          .push<void>(fadeRoute(const XpLeaderboardScreen())),
-                    ),
-                  ],
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.errorRed, fontSize: 12.5),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _stat(int value, String label, [IconData? icon]) {
-    return Expanded(
-      child: Column(
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 15, color: AppColors.accentViolet),
-                const SizedBox(width: 4),
+        ),
+        // Kartu statistik bergaya HUD.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: HudCard(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+            child: Row(
+              children: [
+                JoinDateStat(firebaseUid: uid, icon: Icons.calendar_month_rounded),
+                _statDivider(),
+                _stat(uniqueAnime, 'Anime Ditonton', Icons.live_tv_rounded),
+                _statDivider(),
+                _stat(history.length, 'Episode', Icons.layers_rounded),
+                _statDivider(),
+                _stat(commentCount, 'Komentar', Icons.chat_bubble_outline_rounded),
               ],
-              TweenAnimationBuilder<int>(
-                tween: IntTween(begin: 0, end: value),
-                duration: const Duration(milliseconds: 1200),
-                builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        MyXpCard(firebaseUid: uid),
+        const SizedBox(height: 10),
+        // Rank & Afinitas berdampingan.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(flex: 23, child: ProfileRankCard(uid: uid, compact: true)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 20,
+                child: AffinityStrip(
+                  uid: uid,
+                  name: name,
+                  canInvite: !_isMe && _relation is FriendRelationFriends,
+                  compact: true,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: HudMenuCard(
+            items: [
+              HudMenuItem(
+                icon: Icons.groups,
+                label: 'Clan',
+                color: const Color(0xFFC9CED8),
+                onTap: () => Navigator.of(context)
+                    .push<void>(fadeRoute(const ClanBrowseScreen())),
+              ),
+              HudMenuItem(
+                icon: Icons.park_rounded,
+                label: 'Pohon',
+                color: const Color(0xFF4ADE80),
+                onTap: () => _openTree(name, avatarUrl),
+              ),
+              HudMenuItem(
+                icon: Icons.leaderboard,
+                label: 'Leaderboard',
+                color: AppColors.accentViolet,
+                onTap: () => Navigator.of(context)
+                    .push<void>(fadeRoute(const XpLeaderboardScreen())),
+              ),
+            ],
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.errorRed, fontSize: 12.5),
+            ),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _stat(int value, String label, IconData icon) {
+    return HudStat(
+      icon: icon,
+      label: label,
+      value: TweenAnimationBuilder<int>(
+        tween: IntTween(begin: 0, end: value),
+        duration: const Duration(milliseconds: 1200),
+        builder: (context, v, _) => Text('$v', style: ZFont.display(size: 20, height: 1.1)),
       ),
     );
   }
 
-  Widget _statDivider() => Container(width: 1, height: 28, color: const Color(0x14FFFFFF));
+  Widget _statDivider() => Container(width: 1, height: 26, color: const Color(0x14FFFFFF));
 
   /// Pohon: profil sendiri -> pohonku; teman -> mampir ke pohonnya.
   void _openTree(String name, String? avatarUrl) {
