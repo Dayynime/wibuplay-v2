@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/constants.dart' show animeVideoHeaders;
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/cuplix_item.dart';
 import '../../components/common_components.dart';
@@ -250,7 +251,8 @@ class _CuplixVideoItemState extends State<CuplixVideoItem> {
 
     final VideoPlayerController vc;
     try {
-      vc = VideoPlayerController.networkUrl(Uri.parse(url));
+      // Cuplix dari Animein: kirim Referer + User-Agent seperti pemutar anime.
+      vc = VideoPlayerController.networkUrl(Uri.parse(url), httpHeaders: animeVideoHeaders(url) ?? const {});
     } catch (_) {
       setState(() => _isBuffering = false);
       return;

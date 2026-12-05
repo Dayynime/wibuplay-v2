@@ -26,3 +26,15 @@ String buildFullUrl(String? path) {
   final clean = path.startsWith('/') ? path : '/$path';
   return base + clean;
 }
+
+/// Header pemutar video anime (Animein). CDN `storages.animein.net` kini
+/// menolak (403 Cloudflare) request tanpa Referer `api_referer`, jadi
+/// pemutar mengirim header yang sama dengan unduhan: Referer + User-Agent.
+/// File lokal (file://) tidak butuh header.
+Map<String, String>? animeVideoHeaders(String link) {
+  if (!link.startsWith('http')) return null;
+  return {
+    if (Constants.referer case final r?) 'Referer': r,
+    'User-Agent': Constants.userAgent,
+  };
+}

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:wibuplay/core/wp_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/constants.dart' show animeVideoHeaders;
 import '../../../core/theme/app_colors.dart';
 import '../../../core/pip_controller.dart';
 import '../../../core/premium_access.dart';
@@ -459,6 +460,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             )
           : WpVideoController.networkUrl(
               Uri.parse(link),
+              httpHeaders: animeVideoHeaders(link),
               startAt: startAt,
               decoderLevel: _decoderLevel,
             );
@@ -1869,7 +1871,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  /// Detail lengkap error untuk debug: server, link & pesan error asli
+  /// dari pemutar / API. Ditampilkan ringkas di overlay dan bisa disalin.
+  String _errorDebugText() {
+    final ui = ref.read(playerControllerProvider(_args));
+    final sv = ui.selectedServer;
+    final link = _currentLink ?? sv?.link;
+    String host = '-';
+    if (link != null) {
+      try {
+        host = Uri.parse(link).host;
+      } catch (_) {}
+    }
+    final b = StringBuffer()
+      ..writeln('Anime: ${widget.movieId} · Episode: ${widget.episodeId}')
+      ..writeln('Server: ${sv?.name ?? '-'} · ${sv?.quality ?? '-'} · ${sv?.type ?? '-'}')
+      ..writeln('Host: $host')
+      ..writeln('Link: ${link ?? '-'}')
+      ..writeln('Decoder: level $_decoderLevel, retry $_decoderRetries')
+      ..writeln('Error API: ${ui.streamError ?? '-'}')
+      ..write('Error player: ${_playerErrorDetail ?? '-'}');
+    return b.toString();
+  }
+
+  String? _lastLoggedError;
+
   Widget _errorOverlay() {
+    final ui = ref.read(playerControllerProvider(_args));
+    final sv = ui.selectedServer;
+    final detail = ui.streamError ?? _playerErrorDetail ?? 'Tidak ada pesan error dari pemutar';
+    final debug = _errorDebugText();
+    // Catat sekali per error ke logcat (filter: ZenimePlayer).
+    if (_lastLoggedError != debug) {
+      _lastLoggedError = debug;
+      debugPrint('[ZenimePlayer] Gagal memutar\n$debug');
+    }
+    String host = '';
+    try {
+      host = Uri.parse(_currentLink ?? sv?.link ?? '').host;
+    } catch (_) {}
     return ColoredBox(
       color: const Color(0xDD0B0E14),
       child: Center(
@@ -1886,7 +1926,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              // Detail error (debug): server, host & pesan asli.
+              Text(
+                [
+                  if (sv?.name != null || sv?.quality != null)
+                    'Server: ${[sv?.name, sv?.quality].whereType<String>().join(' · ')}',
+                  if (host.isNotEmpty) 'Host: $host',
+                  detail,
+                ].join('\n'),
+                textAlign: TextAlign.center,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5, height: 1.3),
+              ),
+              const SizedBox(height: 8),
               FilledButton(
                 onPressed: _openServerSheet,
                 style: FilledButton.styleFrom(
@@ -1896,6 +1950,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 child: const Text(
                   'Coba Server Lain',
                   style: TextStyle(color: AppColors.textWhite, fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: debug));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(const SnackBar(content: Text('Detail error disalin')));
+                },
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                child: const Text(
+                  'Salin detail error',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
                 ),
               ),
             ],

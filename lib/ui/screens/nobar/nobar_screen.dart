@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/constants.dart' show animeVideoHeaders;
 import '../../../core/premium_access.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/watch_xp_gate.dart';
@@ -542,8 +543,9 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
           ? WpVideoController.file(File.fromUri(Uri.parse(link)), startAt: startAt, decoderLevel: _decoderLevel)
           : WpVideoController.networkUrl(
               Uri.parse(link),
-              // Film MovieBox butuh header CDN (Cookie / Referer); anime null.
-              httpHeaders: MovieBoxNetwork.headersFor(link),
+              // Film MovieBox butuh header CDN (Cookie / Referer); anime pakai
+              // Referer Animein (CDN storages.animein.net menolak tanpa Referer).
+              httpHeaders: MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link),
               startAt: startAt,
               decoderLevel: _decoderLevel,
             );

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wibuplay/core/wp_video.dart';
 
+import '../../core/constants.dart' show animeVideoHeaders;
 import '../../core/premium_access.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/watch_xp_gate.dart';
@@ -381,7 +382,7 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay>
 
     final WpVideoController vc;
     try {
-      vc = WpVideoController.networkUrl(Uri.parse(link));
+      vc = WpVideoController.networkUrl(Uri.parse(link), httpHeaders: animeVideoHeaders(link));
       await vc.initialize();
     } catch (_) {
       _starting = false;
