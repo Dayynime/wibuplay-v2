@@ -6,9 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../redesign/z_kit.dart';
-import '../profile/settings_screen.dart';
 import '../profile_effect/profile_effect_screen.dart';
-import '../xp/xp_leaderboard_screen.dart';
+import '../wrapped/wrapped_screen.dart';
 
 // -----------------------------------------------------------------------------
 // "Yang baru": petunjuk singkat fitur baru, muncul SEKALI setelah update.
@@ -16,11 +15,12 @@ import '../xp/xp_leaderboard_screen.dart';
 // app di belakangnya tetap terlihat. Ketuk luar kartu / ✕ = tutup.
 //
 // Cara pakai di update berikutnya: ganti [kWhatsNewId] dan isi [_tips].
+// 3.2.7: Zenime Wrapped 2026 tampil paling depan (tombol "Lihat").
 // User yang id tersimpannya beda akan melihatnya sekali; install baru
 // langsung ditandai sudah lihat (lewat OnboardingGate).
 // -----------------------------------------------------------------------------
 
-const String kWhatsNewId = '3.2.6';
+const String kWhatsNewId = '3.2.7';
 
 /// Dipasang di dalam AuthGate (user sudah login), membungkus AppShell.
 class WhatsNewHost extends ConsumerStatefulWidget {
@@ -104,41 +104,37 @@ class _Tip {
 final List<_Tip> _tips = [
   _Tip(
     icon: Icons.auto_awesome_rounded,
+    color: const Color(0xFFFF2D46),
+    jp: 'ラップド',
+    title: 'Zenime Wrapped 2026',
+    desc: 'Rekap setahun nonton anime kamu sudah siap: jam nonton, top anime, genre, '
+        'partner nobar, rank & afinitas. Bagikan kartunya ke WA / IG!',
+    action: 'Lihat',
+    open: (_) => const WrappedScreen(),
+  ),
+  _Tip(
+    icon: Icons.movie_rounded,
+    color: const Color(0xFF4FA3FF),
+    jp: '映画',
+    title: 'Filter Film lebih lengkap',
+    desc: 'Sekarang ada 29 genre, 47 negara (termasuk Indonesia) dan tahun 1920–2026.',
+  ),
+  _Tip(
+    icon: Icons.auto_awesome_motion_rounded,
     color: const Color(0xFFF5C451),
     jp: 'エフェクト',
-    title: 'Efek Profil hidup lagi',
-    desc: 'Spin pakai tiket gratis (harian & dari nonton), kumpulkan serpihan, '
-        'ambil hadiah tiap rank, plus efek eksklusif Top 10 Giver.',
+    title: 'Efek Profil & Leaderboard Afinitas',
+    desc: 'Spin efek pakai tiket gratis, ambil hadiah tiap rank, dan lihat pasangan '
+        'afinitas terkuat di tab Afinitas pada Leaderboard.',
     action: 'Coba spin',
     open: (_) => const ProfileEffectScreen(),
   ),
-  _Tip(
-    icon: Icons.favorite_rounded,
-    color: AppColors.accentViolet,
-    jp: '絆ランキング',
-    title: 'Leaderboard Afinitas',
-    desc: 'Pasangan afinitas dengan poin tertinggi sekarang punya papan peringkat. '
-        'Buka Leaderboard lalu pilih tab Afinitas.',
-    action: 'Lihat',
-    open: (_) => const XpLeaderboardScreen(initialTab: 1),
-  ),
   const _Tip(
-    icon: Icons.person_rounded,
-    color: Color(0xFF4FA3FF),
-    jp: 'プロフィール',
-    title: 'Profil tampilan baru',
-    desc: 'Statistik, level, rank & afinitas lebih ringkas dengan gaya HUD. '
-        'Efek profil yang kamu pasang tampil di halaman profil.',
-  ),
-  _Tip(
-    icon: Icons.bolt_rounded,
+    icon: Icons.play_circle_rounded,
     color: AppColors.successGreen,
-    jp: '軽量モード',
-    title: 'Mode Ringan makin ringan',
-    desc: 'Mode Ringan kini mematikan animasi, blur & wallpaper chat. '
-        'Wallpaper di chat juga bisa dimatikan sendiri di Pengaturan.',
-    action: 'Pengaturan',
-    open: (_) => const ProfileSettingsScreen(),
+    jp: '修正',
+    title: 'Video kembali lancar',
+    desc: 'Perbaikan anime yang gagal diputar ("Gagal memutar video di server ini").',
   ),
 ];
 

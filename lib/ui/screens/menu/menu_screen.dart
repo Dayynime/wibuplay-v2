@@ -12,6 +12,7 @@ import '../games/zenime_games_screen.dart';
 import '../decoration/zenime_decoration_screen.dart';
 import '../nobar/nobar_lobby_screen.dart';
 import '../feed/feed_screen.dart';
+import '../wrapped/wrapped_screen.dart';
 import '../../glass/glass.dart';
 import '../../redesign/z_kit.dart';
 
@@ -63,6 +64,10 @@ class MenuScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            if (wrappedAvailable) ...[
+              const _WrappedBanner(),
+              const SizedBox(height: 18),
+            ],
             // Grid ikon 4 kolom (52px, sudut 17, warna lembut per fitur).
             for (var r = 0; r < items.length; r += 4) ...[
               if (r > 0) const SizedBox(height: 14),
@@ -203,6 +208,78 @@ class _WalletTile extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Banner Zenime Wrapped 2026 (tampil sampai akhir Januari 2027).
+class _WrappedBanner extends StatelessWidget {
+  const _WrappedBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => openWrapped(context),
+      child: Container(
+        height: 92,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF0A0A0F), width: 3),
+          boxShadow: const [BoxShadow(color: Color(0xFF0A0A0F), offset: Offset(4, 4))],
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFF2D46), Color(0xFFA0124A), Color(0xFF7B3CFF)],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -6,
+              top: -18,
+              child: Text(
+                '2026',
+                style: ZFont.display(size: 78, weight: FontWeight.w900, color: const Color(0x33FFE14D)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE14D),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF0A0A0F), width: 2.5),
+                    ),
+                    child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF0A0A0F), size: 26),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('ZENIME WRAPPED 2026', style: ZFont.display(size: 17, weight: FontWeight.w900)),
+                        const SizedBox(height: 3),
+                        const Text(
+                          'Rekap setahun nonton anime kamu sudah siap!',
+                          style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                ],
+              ),
             ),
           ],
         ),
