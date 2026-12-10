@@ -31,7 +31,8 @@ class TopGiverBadge extends ConsumerWidget {
 //
 //  #1  Kaisar Matahari  lambang emas, antena V, sayap, syal; lingkar sinar berputar
 //  #2  Ksatria Perak    perisai + bilah pedang; kilau + sabetan
-//  #3  Ronin Perunggu   tsuba berisi 三 + sarung katana; kilatan tebasan
+//  #3  Shogun Merah     lambang segi delapan + tanduk bulan sabit, panji
+//                       ekor walet bergaris tempa; kilau, bara api naik
 //  #4  Driver Merah     gesper sabuk segi delapan; turbin berputar
 //  #5  Visor Neon       topeng bermata majemuk; mata berkilat
 //  #6  Petir Ungu       bola energi; berdenyut + petir menyambar
@@ -120,10 +121,10 @@ class _Layout {
         plateW = 8 + text.width + 14;
         width = 15 + plateW;
       case 3:
-        text = _tp('TOP GIVER', 8, const Color(0xFFF6C39B));
-        num = _tp('三', 8.5, const Color(0xFFF6C39B), italic: false);
-        plateW = 13 + text.width + 10;
-        width = 8 + plateW;
+        text = _tp('TOP GIVER', 8, Colors.white, shader: true, from: Colors.white, to: const Color(0xFFF5B82E));
+        num = _tp('3', 10.5, Colors.white, italic: false, shader: true, from: Colors.white, to: const Color(0xFFFFD25A));
+        plateW = 7.5 + text.width + 12;
+        width = 17 + plateW;
       case 4:
         text = _tp('TOP GIVER', 8, const Color(0xFFFF8A9A));
         num = _tp('4', 9, Colors.white, italic: false);
@@ -391,32 +392,62 @@ class _TopGiverPainter extends CustomPainter {
   // ------------------------------------------------------------------- #3
   void _ronin(Canvas c) {
     final w = l.plateW;
-    const x = 8.0;
-    final saya = RRect.fromRectAndCorners(
-      Rect.fromLTWH(x, 2.5, w, 13),
-      topLeft: const Radius.circular(6),
-      bottomLeft: const Radius.circular(6),
-      topRight: const Radius.circular(2),
-      bottomRight: const Radius.circular(2),
-    );
-    c.drawRRect(saya, lin(const Offset(0, 2.5), const Offset(0, 15.5), const [Color(0xFF6A3A1C), Color(0xFF2C160A)]));
-    c.drawRRect(saya, stroke(const Color(0xFFC97A45), 1));
-    l.text.paint(c, Offset(x + 13, 9 - l.text.height / 2));
-    // Tsuba.
-    const tc = Offset(9.5, 9);
-    c.drawCircle(tc, 9.5, rad(tc, 9.5, const [Color(0xFF2C160A), Color(0xFF2C160A), Color(0xFFC97A45), Color(0xFFC97A45), Color(0xFF7A4220)], const [0, 0.34, 0.36, 0.6, 0.62]));
-    centerText(c, l.num, tc);
-    // Kilatan tebasan di bawah pelat.
-    final p = ph(2.5);
-    if (p > 0.6) {
-      final grow = ((p - 0.6) / 0.15).clamp(0.0, 1.0);
-      final fade = p > 0.75 ? 1 - (p - 0.75) / 0.25 : 1.0;
-      final len = w * 0.8 * grow;
-      c.drawRect(
-        Rect.fromLTWH(16, 14.5, len, 1.6),
-        lin(const Offset(16, 0), Offset(16 + math.max(1, len), 0),
-            [Color.fromRGBO(255, 255, 255, fade), Color.fromRGBO(246, 195, 155, fade), const Color(0x00F6C39B)]),
-      );
+    const x = 17.0;
+    // Panji: ujung kanan berlekuk ekor walet.
+    final banner = poly([const Offset(x, 3), Offset(x + w, 3), Offset(x + w - 4.5, 9), Offset(x + w, 15), const Offset(x, 15)]);
+    c.drawPath(banner, lin(const Offset(0, 3), const Offset(0, 15), const [Color(0xFF8A1222), Color(0xFF4A0812), Color(0xFF22040A)], const [0, 0.55, 1]));
+    // Garis perunggu atas & bawah.
+    final edge = lin(const Offset(x, 0), Offset(x + w, 0), const [Color(0xFFFFF2B8), Color(0xFFF5C542), Color(0xFFB07A12)]);
+    c.drawRect(Rect.fromLTWH(x, 3, w - 1, 1.1), edge);
+    c.drawRect(Rect.fromLTWH(x, 13.9, w - 1, 1.1), edge);
+    // Garis tempa (hamon) bergelombang pelan.
+    c.save();
+    c.clipPath(banner);
+    final hamon = Path();
+    for (var i = 0.0; i <= w; i += 1) {
+      final y = 12.7 + math.sin(i * 0.9 + t * math.pi * 2 * 2) * 0.5;
+      if (i == 0) {
+        hamon.moveTo(x, y);
+      } else {
+        hamon.lineTo(x + i, y);
+      }
+    }
+    c.drawPath(hamon, stroke(const Color(0x4DFFDC8C), 0.7));
+    c.restore();
+    l.text.paint(c, Offset(x + 7.5, 8.6 - l.text.height / 2));
+    sweep(c, banner, Rect.fromLTWH(x, 3, w, 12), ph(2) / 0.45 - 1.1, w: 8, a: 0.75);
+    // Bara api naik dari panji.
+    for (var i = 0; i < 3; i++) {
+      final p = (ph(2) + i / 3) % 1;
+      final ex = x + 10 + i * ((w - 18) / 2) + math.sin(p * 9 + i) * 1.5;
+      final ey = 14 - p * 16;
+      c.drawCircle(Offset(ex, ey), 0.75 * (1 - p * 0.5), fill(Color.fromRGBO(255, 120 + i * 40, 60, (1 - p) * 0.9)));
+    }
+    // Tanduk bulan sabit (maedate).
+    final horn = Path()
+      ..moveTo(1.5, 1)
+      ..quadraticBezierTo(10, -13.5, 18.5, 1)
+      ..quadraticBezierTo(10, -7.5, 1.5, 1)
+      ..close();
+    c.drawPath(horn, lin(const Offset(0, -8), const Offset(0, 1), const [Color(0xFFFFF6CC), Color(0xFFF5C542), Color(0xFF9A6A08)]));
+    c.drawPath(horn, stroke(const Color(0xFF2A0408), 0.6));
+    // Lambang segi delapan.
+    Path oct(double r) => poly([
+          for (var k = 0; k < 8; k++)
+            Offset(10 + math.cos(math.pi / 8 + k * math.pi / 4) * r, 9.5 + math.sin(math.pi / 8 + k * math.pi / 4) * r),
+        ]);
+    final outer = oct(9.6), inner = oct(6.6);
+    c.drawPath(outer, rad(const Offset(7, 6), 13, const [Color(0xFFFFB3BE), Color(0xFFE4344A), Color(0xFF9A0F22), Color(0xFF4A0610)], const [0, 0.35, 0.75, 1]));
+    c.drawPath(outer, stroke(const Color(0xFF2A0408), 1.1));
+    c.drawPath(inner, lin(const Offset(0, 3), const Offset(0, 16), const [Color(0xFF3A0610), Color(0xFF16020A)]));
+    c.drawPath(inner, stroke(const Color(0xFFFFD25A), 0.7));
+    sweep(c, outer, const Rect.fromLTWH(0, 0, 20, 19), ph(2) / 0.45 - 1.35, w: 5, a: 0.7);
+    centerText(c, l.num, const Offset(10, 9.9));
+    // Kilau bintang di ujung tanduk.
+    final sp = ph(2);
+    if (sp > 0.5 && sp < 0.7) {
+      final a = math.sin((sp - 0.5) / 0.2 * math.pi);
+      _star(c, const Offset(18.3, 0.2), 2.4 * a, Color.fromRGBO(255, 246, 200, a));
     }
   }
 
