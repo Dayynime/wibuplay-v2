@@ -20,6 +20,7 @@ import '../../components/game_badges.dart';
 import '../../redesign/chat_kit.dart';
 import '../../redesign/z_kit.dart';
 import '../../components/user_name_text.dart';
+import '../story/story_widgets.dart' show isStoryReply, StoryReplyCard;
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -579,6 +580,8 @@ class _DmBubble extends StatelessWidget {
               ChessInviteCard(message: m.message, mine: isOwn)
             else if (ludoInviteCode(m.message) != null)
               LudoInviteCard(message: m.message, mine: isOwn)
+            else if (isStoryReply(m.message))
+              StoryReplyCard(message: m.message, mine: isOwn)
             else if (stickerCodeOf(m.message) case final code?)
               StickerView(code: code)
             else

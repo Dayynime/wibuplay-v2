@@ -35,6 +35,11 @@ Future<void> openNotificationTarget(
       await nav.push<void>(fadeRoute(FeedPostScreen(postId: postId)));
       return;
 
+    case 'story_react':
+      // Lingkaran story ada di Chat Global (tab 0).
+      await nav.push<void>(fadeRoute(const ChatScreen(initialTab: 0)));
+      return;
+
     case 'chat_mention':
       // Chat Clan = tab 2, Chat Global = tab 0.
       final tab = data['channel']?.toString() == 'clan' ? 2 : 0;

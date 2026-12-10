@@ -42,6 +42,7 @@ import 'chat_mention.dart';
 import '../../../data/chat_wallpaper_cache.dart';
 import '../../../data/local/local_store.dart';
 import 'wallpaper_bubble.dart';
+import '../story/story_widgets.dart';
 import '../../components/avatar_frame.dart';
 import '../../glass/glass.dart';
 import '../../components/clan_tag_badge.dart';
@@ -477,6 +478,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: _tab == 0
                   ? Column(
                       children: [
+                        // Story 24 jam: di bawah tab, di atas pesan sematan.
+                        StoryBar(
+                          myUid: s.myUid,
+                          myName: s.myUsername.isEmpty ? 'Kamu' : s.myUsername,
+                          myAvatarUrl: s.avatarUrls[s.myUid] ?? s.myAvatarUrl,
+                        ),
                         ChatPinBanner(
                           onJump: (id) {
                             if (!s.messages.any((m) => m.id == id)) return false;
