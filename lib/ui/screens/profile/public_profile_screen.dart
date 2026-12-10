@@ -342,18 +342,12 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           left: 16,
           child: ProfileRankBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
         ),
-        // Kanan: gelembung bio + status aktif, di bawah tombol menu.
+        // Kanan: gelembung bio, di bawah tombol menu. Status aktif dipindah
+        // ke bawah nama supaya tidak tertutup badge role.
         Positioned(
           top: topPad + 64,
           right: 16,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ProfileBioBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
-              const SizedBox(height: 6),
-              ActivityStatus(uid: uid, chip: true),
-            ],
-          ),
+          child: ProfileBioBubble(uid: uid, maxWidth: profileRankBubbleMaxWidth(context)),
         ),
         Padding(
           padding: EdgeInsets.only(top: topPad + 28, bottom: 18),
@@ -398,7 +392,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              // Status aktif tepat di bawah nama: "Sedang aktif" / "Aktif X menit lalu".
+              const SizedBox(height: 6),
+              ActivityStatus(uid: uid),
+              const SizedBox(height: 8),
               // Baris kedua: nama clan, ID + centang, jumlah teman.
               ProfileMetaRow(uid: uid, userNumber: profile?.userNumber, premium: premium),
               if (!_isMe) ...[
