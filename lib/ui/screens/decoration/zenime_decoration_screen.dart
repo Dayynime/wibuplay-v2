@@ -7,6 +7,7 @@ import '../../../providers.dart';
 import '../../app_routes.dart';
 import '../../glass/glass.dart';
 import '../avatar_frame/avatar_frame_screen.dart';
+import '../bubble_skin/bubble_skin_shop_screen.dart';
 import '../games/game_list_tile.dart';
 import '../games/game_previews.dart';
 import '../../components/name_deco_styles.dart';
@@ -14,7 +15,7 @@ import '../level_badge/level_badge_shop_screen.dart';
 import '../name_deco/name_deco_shop_screen.dart';
 import '../profile_effect/profile_effect_screen.dart';
 
-/// Hub "Zenime Decoration": Border Avatar, Badge Level, Dekorasi Nama & Efek Profil.
+/// Hub "Zenime Decoration": Border Avatar, Badge Level, Dekorasi Nama, Bubble Chat & Efek Profil.
 class ZenimeDecorationScreen extends ConsumerStatefulWidget {
   const ZenimeDecorationScreen({super.key});
 
@@ -71,6 +72,14 @@ class _ZenimeDecorationScreenState extends ConsumerState<ZenimeDecorationScreen>
       colors: const [Color(0xFF041A2A), Color(0xFF0E7490), Color(0xFFFF2A5F)],
       page: () => const NameDecoShopScreen(),
       preview: () => const NameDecoPreview(),
+    ),
+    _DecorItem(
+      title: 'Bubble Chat',
+      info: 'Gaya bubble pesan di chat',
+      icon: Icons.chat_bubble_rounded,
+      colors: const [Color(0xFF3A0D22), Color(0xFFFF8FB8), Color(0xFF8CC3FF)],
+      page: () => const BubbleSkinShopScreen(),
+      preview: () => const BubbleSkinPreview(),
     ),
     _DecorItem(
       title: 'Efek Profil',

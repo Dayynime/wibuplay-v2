@@ -50,6 +50,8 @@ import '../../components/user_level_badge.dart';
 import '../../components/user_name_text.dart';
 import '../../redesign/chat_kit.dart';
 import '../../redesign/z_kit.dart';
+import '../../../data/bubble_skin_cache.dart';
+import '../../components/bubble_skins.dart';
 
 Color? parseChatHex(String? hex) {
   if (hex == null) return null;
@@ -789,27 +791,36 @@ class ChatMessageBubble extends StatelessWidget {
     // Semua pesan (teks, stiker, kartu hadiah/giveaway, undangan game) dari
     // user yang memasang wallpaper memakai bubble berlatar wallpaper.
     // Mode Ringan: bubble polos, wallpaper tidak dimuat sama sekali.
-    if (LiteMode.of(context)) return _build(context, null);
+    // Skin dari Toko Bubble Chat menang atas wallpaper, dan tetap tampil di
+    // Mode Ringan (digambar kode, tanpa gambar dari jaringan).
+    final skins = BubbleSkinCache.instance;
+    final lite = LiteMode.of(context);
     // Wallpaper chat dimatikan user (Pengaturan / tombol di Chat): bubble polos.
     final cache = ChatWallpaperCache.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([cache, LocalStore.chatWallpaperOn]),
-      builder: (context, _) => _build(
-        context,
-        LocalStore.chatWallpaperOn.value ? cache.forUid(m.firebaseUid) : null,
-      ),
+      listenable: lite ? skins : Listenable.merge([skins, cache, LocalStore.chatWallpaperOn]),
+      builder: (context, _) {
+        final skin = kBubbleSkins[skins.styleFor(m.firebaseUid) ?? ''];
+        if (skin != null || lite) return _build(context, null, skin);
+        return _build(
+          context,
+          LocalStore.chatWallpaperOn.value ? cache.forUid(m.firebaseUid) : null,
+          null,
+        );
+      },
     );
   }
 
-  Widget _build(BuildContext context, ChatWallpaper? wp) {
+  Widget _build(BuildContext context, ChatWallpaper? wp, BubbleSkin? skin) {
     final m = message;
     final hasReply = (m.replyToUsername ?? '').isNotEmpty;
     // Warna bubble sendiri sama dengan bubble orang lain (seperti Zenime);
     // bedanya cuma posisi (kanan) dan avatar ada di kanan bubble.
     const bubbleColor = AppColors.surfaceCard;
     final hasWp = wp != null;
-    const inkText = AppColors.textWhite;
-    final mutedText = hasWp ? const Color(0xB3F5F5F7) : AppColors.textMuted;
+    final hasSkin = skin != null;
+    final inkText = skin?.ink ?? AppColors.textWhite;
+    final mutedText = skin?.muted ?? (hasWp ? const Color(0xB3F5F5F7) : AppColors.textMuted);
 
     final content = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -825,7 +836,7 @@ class ChatMessageBubble extends StatelessWidget {
                       uid: m.firebaseUid,
                       name: m.username,
                       style: TextStyle(
-                        color: nameColor ?? AppColors.accentVioletLight,
+                        color: nameColor ?? skin?.name ?? AppColors.accentVioletLight,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -907,7 +918,7 @@ class ChatMessageBubble extends StatelessWidget {
               if (m.message.trim().isNotEmpty && !m.message.startsWith('🎁 Giveaway Premium'))
                 Text(
                   m.message,
-                  style: const TextStyle(color: AppColors.textWhite, fontSize: 14, height: 1.3),
+                  style: TextStyle(color: inkText, fontSize: 14, height: 1.3),
                 ),
               GiveawayCard(giveawayId: m.giveawayId!, days: m.giftDays ?? 1),
             ] else if (m.isGift)
@@ -928,7 +939,7 @@ class ChatMessageBubble extends StatelessWidget {
                   color: inkText,
                   fontSize: 14,
                   height: 1.3,
-                  shadows: hasWp ? const [Shadow(color: Color(0x80000000), blurRadius: 3)] : null,
+                  shadows: skin?.textShadow ?? (hasWp ? const [Shadow(color: Color(0x80000000), blurRadius: 3)] : null),
                 ),
               ),
             if (m.isVoice)
@@ -949,10 +960,10 @@ class ChatMessageBubble extends StatelessWidget {
                   style: TextStyle(color: mutedText, fontSize: 10),
                 ),
                 const SizedBox(width: 10),
-                _FooterAction(label: 'Balas', onTap: onReply, color: hasWp ? mutedText : null),
+                _FooterAction(label: 'Balas', onTap: onReply, color: hasWp || hasSkin ? mutedText : null),
                 if (onDelete != null) ...[
                   const SizedBox(width: 10),
-                  _FooterAction(label: 'Hapus', onTap: onDelete!, color: hasWp ? mutedText : null),
+                  _FooterAction(label: 'Hapus', onTap: onDelete!, color: hasWp || hasSkin ? mutedText : null),
                 ],
               ],
             ),
@@ -961,7 +972,14 @@ class ChatMessageBubble extends StatelessWidget {
 
     final bubble = GestureDetector(
       onLongPress: onLongPress,
-      child: hasWp
+      child: skin != null
+          ? SkinnedBubble(
+              skin: skin,
+              width: _bubbleWidth(context),
+              highlighted: highlighted,
+              child: content,
+            )
+          : hasWp
           ? WallpaperBubble(
               wallpaper: wp,
               width: _bubbleWidth(context),
