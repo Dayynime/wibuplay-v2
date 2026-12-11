@@ -6,8 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../redesign/z_kit.dart';
-import '../profile_effect/profile_effect_screen.dart';
-import '../wrapped/wrapped_screen.dart';
+import '../bubble_skin/bubble_skin_shop_screen.dart';
 
 // -----------------------------------------------------------------------------
 // "Yang baru": petunjuk singkat fitur baru, muncul SEKALI setelah update.
@@ -15,12 +14,12 @@ import '../wrapped/wrapped_screen.dart';
 // app di belakangnya tetap terlihat. Ketuk luar kartu / ✕ = tutup.
 //
 // Cara pakai di update berikutnya: ganti [kWhatsNewId] dan isi [_tips].
-// 3.2.7: Zenime Wrapped 2026 tampil paling depan (tombol "Lihat").
+// 3.2.8: Api Streak, Story 24 jam, Respek, Toko Bubble Chat.
 // User yang id tersimpannya beda akan melihatnya sekali; install baru
 // langsung ditandai sudah lihat (lewat OnboardingGate).
 // -----------------------------------------------------------------------------
 
-const String kWhatsNewId = '3.2.7';
+const String kWhatsNewId = '3.2.8';
 
 /// Dipasang di dalam AuthGate (user sudah login), membungkus AppShell.
 class WhatsNewHost extends ConsumerStatefulWidget {
@@ -102,39 +101,39 @@ class _Tip {
 }
 
 final List<_Tip> _tips = [
-  _Tip(
-    icon: Icons.auto_awesome_rounded,
-    color: const Color(0xFFFF2D46),
-    jp: 'ラップド',
-    title: 'Zenime Wrapped 2026',
-    desc: 'Rekap setahun nonton anime kamu sudah siap: jam nonton, top anime, genre, '
-        'partner nobar, rank & afinitas. Bagikan kartunya ke WA / IG!',
-    action: 'Lihat',
-    open: (_) => const WrappedScreen(),
-  ),
-  _Tip(
-    icon: Icons.movie_rounded,
-    color: const Color(0xFF4FA3FF),
-    jp: '映画',
-    title: 'Filter Film lebih lengkap',
-    desc: 'Sekarang ada 29 genre, 47 negara (termasuk Indonesia) dan tahun 1920–2026.',
-  ),
-  _Tip(
-    icon: Icons.auto_awesome_motion_rounded,
-    color: const Color(0xFFF5C451),
-    jp: 'エフェクト',
-    title: 'Efek Profil & Leaderboard Afinitas',
-    desc: 'Spin efek pakai tiket gratis, ambil hadiah tiap rank, dan lihat pasangan '
-        'afinitas terkuat di tab Afinitas pada Leaderboard.',
-    action: 'Coba spin',
-    open: (_) => const ProfileEffectScreen(),
+  const _Tip(
+    icon: Icons.local_fire_department_rounded,
+    color: Color(0xFFFF8A2A),
+    jp: 'ストリーク',
+    title: 'Api Streak',
+    desc: 'Saling kirim DM tiap hari bareng teman biar apinya nyala & naik level: '
+        'oranye, pink, ungu, sampai biru. Pamerin ke story atau WA / IG / TikTok!',
   ),
   const _Tip(
-    icon: Icons.play_circle_rounded,
-    color: AppColors.successGreen,
-    jp: '修正',
-    title: 'Video kembali lancar',
-    desc: 'Perbaikan anime yang gagal diputar ("Gagal memutar video di server ini").',
+    icon: Icons.amp_stories_rounded,
+    color: Color(0xFFFF3D9A),
+    jp: 'ストーリー',
+    title: 'Story 24 jam',
+    desc: 'Posting foto, kartu anime, atau rating di atas Chat Global. '
+        'Lihat siapa yang melihat, kasih reaksi, dan balas lewat DM.',
+  ),
+  const _Tip(
+    icon: Icons.workspace_premium_rounded,
+    color: Color(0xFFFFC53D),
+    jp: 'リスペクト',
+    title: 'Respek',
+    desc: 'Kasih respek ke user lain dari profilnya: Ramah, Lucu, Penolong, dan lainnya. '
+        'Kumpulkan sampai dapat lencana Perunggu hingga Berlian.',
+  ),
+  _Tip(
+    icon: Icons.chat_bubble_rounded,
+    color: const Color(0xFF8CC3FF),
+    jp: 'バブル',
+    title: 'Toko Bubble Chat',
+    desc: 'Ganti tampilan bubble chat kamu di Chat Global & Clan. '
+        'Ada yang imut, keren, sampai mewah.',
+    action: 'Lihat toko',
+    open: (_) => const BubbleSkinShopScreen(),
   ),
 ];
 
