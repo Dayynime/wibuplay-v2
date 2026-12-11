@@ -12,6 +12,7 @@ import '../../components/friend_avatar.dart';
 import '../../components/net_image.dart';
 import 'story_composer_screen.dart';
 import 'story_viewer_screen.dart';
+import '../event/event_widgets.dart' show EventCountdownCircle;
 
 final storyRepositoryProvider = Provider<StoryRepository>(
   (ref) => StoryRepository(ref.watch(supabaseDioProvider)),
@@ -106,6 +107,8 @@ class _StoryBarState extends ConsumerState<StoryBar> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
         children: [
+          // Festival Salju: hitung mundur ke 2027 (hilang sendiri di luar event).
+          const EventCountdownCircle(),
           _StoryCircle(
             uid: widget.myUid,
             label: 'Story kamu',

@@ -14,6 +14,7 @@ import '../screens/profile/profile_screen.dart';
 import '../screens/schedule/schedule_screen.dart';
 import '../glass/glass.dart';
 import '../../core/lite_mode.dart';
+import '../screens/event/event_widgets.dart';
 
 /// Port AppNavigation.kt: 5 tab + bottom bar melayang.
 /// Beranda, Jelajah, Jadwal, Menu (Donghua/Komik/Gacha), Profil; Detail dan Player dibuka lewat
@@ -137,6 +138,9 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ],
           ),
+          // Festival Salju (20 Des - 2 Jan): salju turun + layar tahun baru jam 00.00.
+          const Positioned.fill(child: EventSnowLayer()),
+          const EventMidnightWatcher(),
           Align(
             alignment: Alignment.bottomCenter,
             child: FloatingBottomBar(currentIndex: _index, onTabSelected: _goTab),

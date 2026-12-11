@@ -33,6 +33,7 @@ import '../../components/watch_history_section.dart';
 import '../../components/home_section_cards.dart';
 import 'home_controller.dart';
 import '../ludo/ludo_webview_screen.dart';
+import '../event/event_widgets.dart' show EventHomeBanner;
 
 /// Port HomeScreen.kt.
 class HomeScreen extends ConsumerWidget {
@@ -481,6 +482,9 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
             padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: ChatTicker(),
           ),
+
+        // Festival Salju: kado harian (24 Des - 2 Jan).
+        const EventHomeBanner(),
 
         // Urutan section mengikuti Beranda Zenime.
 
