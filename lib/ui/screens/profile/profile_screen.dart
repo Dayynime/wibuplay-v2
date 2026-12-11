@@ -47,6 +47,7 @@ import '../../components/rank_emblem.dart';
 import '../../components/profile_effect.dart' show ProfileEffectOverlay;
 import '../../redesign/z_kit.dart';
 import '../affinity/affinity_strip.dart';
+import '../respect/respect_widgets.dart';
 
 /// Profil Saya ala Zenime: banner full-bleed menyatu dengan avatar, identitas
 /// + cincin XP & pin level di avatar, tag clan di depan nama, role + pencapaian di bawahnya, stat row 4 kolom, tombol pill
@@ -341,6 +342,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          RespectCard(uid: uid, name: name, isMe: true),
           const SizedBox(height: 10),
         ],
         Padding(

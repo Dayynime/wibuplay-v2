@@ -12,6 +12,8 @@ import '../feed/feed_screen.dart';
 import '../nobar/nobar_invite.dart';
 import '../sticker/sticker_upload_screen.dart';
 import '../chat/chat_screen.dart';
+import '../profile/public_profile_screen.dart' show PublicProfileScreen;
+import '../respect/respect_widgets.dart' show respectSummaryProvider;
 import '../affinity/affinity_detail_screen.dart';
 import '../affinity/affinity_providers.dart';
 import '../affinity/affinity_requests_sheet.dart';
@@ -33,6 +35,15 @@ Future<void> openNotificationTarget(
       final postId = int.tryParse(data['post_id']?.toString() ?? '');
       if (postId == null) return;
       await nav.push<void>(fadeRoute(FeedPostScreen(postId: postId)));
+      return;
+
+    case 'respect':
+    case 'respect_tier':
+      // Kartu Respek ada di profil sendiri.
+      final meUid = ref.read(authRepositoryProvider).currentUser?.uid ?? '';
+      if (meUid.isEmpty) return;
+      ref.invalidate(respectSummaryProvider(meUid));
+      await nav.push<void>(fadeRoute(PublicProfileScreen(uid: meUid)));
       return;
 
     case 'story_react':

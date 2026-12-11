@@ -37,6 +37,7 @@ import '../../components/rank_emblem.dart';
 import '../../components/profile_effect.dart' show ProfileEffectOverlay;
 import 'my_xp_card.dart';
 import 'profile_hud.dart';
+import '../respect/respect_widgets.dart';
 
 /// Buka profil publik user lain (dari Chat Global, Chat Teman, layar Teman).
 /// Port rute `profile/{targetUid}` di Zenime.
@@ -450,6 +451,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 10),
+        RespectCard(uid: uid, name: name, isMe: _isMe),
         const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
