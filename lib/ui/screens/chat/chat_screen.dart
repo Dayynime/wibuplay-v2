@@ -238,8 +238,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     showGlassSheet<void>(
       context: context,
       backgroundColor: AppColors.surfaceDark,
+      // Menu bisa panjang (admin/moderator): batasi tinggi & bisa digulir.
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: SingleChildScrollView(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (s.myUid.isNotEmpty)
@@ -362,6 +367,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 },
               ),
           ],
+            ),
+          ),
         ),
       ),
     );
