@@ -27,6 +27,7 @@ import 'profile_controller.dart';
 import 'profile_screen_seed.dart';
 import 'profile_screen.dart';
 import 'profile_card.dart';
+import '../streak/streak_widgets.dart' show StreakProfileCard;
 import '../../glass/glass.dart';
 import '../../components/clan_tag_badge.dart';
 import '../../components/common_components.dart';
@@ -452,6 +453,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
+        if (!_isMe) StreakProfileCard(uid: uid, name: name, avatarUrl: avatarUrl),
         RespectCard(uid: uid, name: name, isMe: _isMe),
         const SizedBox(height: 10),
         Padding(

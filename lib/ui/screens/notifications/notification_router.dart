@@ -58,6 +58,7 @@ Future<void> openNotificationTarget(
       return;
 
     case 'private_message':
+    case 'dm_streak':
       final sender = data['sender_uid']?.toString();
       await nav.push<void>(fadeRoute(ChatScreen(initialTab: 1, openPeerUid: sender)));
       return;
@@ -129,6 +130,7 @@ IconData notificationIcon(String type) => switch (type) {
       'clan_invite' => Icons.mail_rounded,
       'sticker_reviewed' => Icons.emoji_emotions_rounded,
       'private_message' => Icons.chat_bubble_rounded,
+      'dm_streak' => Icons.local_fire_department_rounded,
       'nobar_invite' => Icons.groups_rounded,
       'nobar_declined' => Icons.group_off_rounded,
       'affinity_request' => Icons.favorite_rounded,

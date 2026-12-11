@@ -21,6 +21,7 @@ import '../../redesign/chat_kit.dart';
 import '../../redesign/z_kit.dart';
 import '../../components/user_name_text.dart';
 import '../story/story_widgets.dart' show isStoryReply, StoryReplyCard;
+import '../streak/streak_widgets.dart' show StreakHeaderPill, StreakLevelWatcher, StreakListBadge;
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -218,6 +219,13 @@ class _PrivateChatPaneState extends ConsumerState<PrivateChatPane> {
     final msgs = s.messages;
     return Column(
       children: [
+        StreakLevelWatcher(
+          key: ValueKey('streak-${friend.firebaseUid}'),
+          myUid: widget.myUid,
+          otherUid: friend.firebaseUid,
+          otherName: friend.username,
+          otherAvatar: friend.avatarUrl,
+        ),
         Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
@@ -269,6 +277,11 @@ class _PrivateChatPaneState extends ConsumerState<PrivateChatPane> {
                     ],
                   ),
                 ),
+              ),
+              StreakHeaderPill(
+                otherUid: friend.firebaseUid,
+                otherName: friend.username,
+                otherAvatar: friend.avatarUrl,
               ),
               IconButton(
                 tooltip: 'Gift Premium',
@@ -456,6 +469,7 @@ class _ConversationRow extends StatelessWidget {
                   ],
                 ),
               ),
+              StreakListBadge(otherUid: item.friend.firebaseUid),
               if (unread > 0) ...[
                 const SizedBox(width: 8),
                 Container(

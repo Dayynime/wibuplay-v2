@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error_message.dart';
 import '../../../data/models/friend_models.dart';
 import '../../../providers.dart';
+import '../streak/streak_widgets.dart' show dmStreaksProvider, refreshDmStreaks;
 
 const int _maxDmLength = 1000;
 const int _maxReplySnapshotLength = 200;
@@ -128,9 +129,12 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
       if (!_alive) return;
       final fresh = msgs.where((m) => m.recipientUid == uid).toList()
         ..sort((a, b) => a.id.compareTo(b.id));
+      final before = _recent.length;
       for (final m in fresh) {
         _applyIncoming(m);
       }
+      // Pesan masuk baru bisa melengkapi api streak hari ini.
+      if (_recent.length != before) refreshDmStreaks(ref);
     } catch (_) {
       // Polling senyap: gagal sesekali tidak perlu mengganggu pengguna.
     } finally {
@@ -154,6 +158,7 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
       if (!_alive) return;
       _friends = lists.friends;
       if (recent != null) _recent = recent;
+      ref.invalidate(dmStreaksProvider);
       _update((s) => s.copyWith(isLoading: false, error: () => null));
       _rebuildConversations();
     } catch (e) {
@@ -283,6 +288,7 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
                 : s.messages,
           ));
       _rebuildConversations();
+      refreshDmStreaks(ref);
       return true;
     } catch (e) {
       if (!_alive) return false;
