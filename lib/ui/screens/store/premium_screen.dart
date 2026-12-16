@@ -11,6 +11,7 @@ import '../../app_routes.dart';
 import '../../components/common_components.dart';
 import '../../components/shimmer.dart';
 import '../auth/login_screen.dart';
+import '../../components/flash_sale.dart';
 import 'checkout_sheet.dart';
 import 'store_widgets.dart';
 import '../../glass/glass.dart';
@@ -80,7 +81,7 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
       context,
       uid: user.uid,
       title: 'Paket ${pkg.label}',
-      priceText: 'Rp ${formatRupiah(pkg.price)}',
+      priceText: 'Rp ${formatRupiah(pkg.effectivePrice)}',
       packageId: pkg.id,
       qrisUrl: SupabaseConfig.premiumStorefrontUrl,
       manualUrl: SupabaseConfig.premiumManualStorefrontUrl,
@@ -98,6 +99,7 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
         ? const PremiumStatus()
         : (ref.watch(premiumStatusProvider(user.uid)).valueOrNull ?? const PremiumStatus());
     final packages = ref.watch(premiumPackagesProvider);
+    final flash = ref.watch(flashSaleProvider).valueOrNull;
 
     final pkgs = packages.valueOrNull ?? const <PremiumPackage>[];
     final savings = premiumSavingPercents(pkgs);
@@ -118,6 +120,10 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                       children: [
                         _Hero(status: status),
+                        if (flash != null) ...[
+                          const SizedBox(height: 16),
+                          FlashSaleBanner(sale: flash),
+                        ],
                         const SizedBox(height: 26),
                         const StoreSectionTitle(
                           title: 'Yang kamu dapat',
@@ -152,7 +158,7 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
                           ),
                           error: (_, _) => ErrorState(
                             message: 'Gagal memuat daftar paket Premium',
-                            onRetry: () => ref.invalidate(premiumPackagesProvider),
+                            onRetry: () => ref.invalidate(premiumStoreProvider),
                           ),
                           data: (list) => list.isEmpty
                               ? const EmptyState(
@@ -194,7 +200,7 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
                 if (selected.bonusCoin > 0) '${formatRupiah(selected.bonusCoin)} ZCoin',
                 if (selected.bonusXp > 0) '${formatRupiah(selected.bonusXp)} XP',
               ].join(' + '),
-              priceText: 'Rp ${formatRupiah(selected.price)}',
+              priceText: 'Rp ${formatRupiah(selected.effectivePrice)}',
               buttonText: user == null
                   ? 'Masuk'
                   : (status.isPremium ? 'Perpanjang' : 'Lanjut bayar'),
@@ -498,15 +504,35 @@ class _PlanCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (pkg.onSale)
+                  Text(
+                    'Rp ${formatRupiah(pkg.price)}',
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.lineThrough,
+                      decorationColor: AppColors.textMuted,
+                    ),
+                  ),
                 Text(
-                  'Rp ${formatRupiah(pkg.price)}',
-                  style: const TextStyle(
-                    color: AppColors.textWhite,
+                  'Rp ${formatRupiah(pkg.effectivePrice)}',
+                  style: TextStyle(
+                    color: pkg.onSale ? kPremiumGold : AppColors.textWhite,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                if (savePercent != null)
+                if (pkg.onSale)
+                  const Text(
+                    'Flash Sale',
+                    style: TextStyle(
+                      color: kPremiumGold,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  )
+                else if (savePercent != null)
                   Text(
                     'Hemat $savePercent%',
                     style: const TextStyle(

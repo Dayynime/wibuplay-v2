@@ -12,6 +12,7 @@ import '../../../providers.dart';
 import '../../components/game_badges.dart' show UserAvatar;
 import '../../components/role_badges.dart';
 import 'admin_sticker_tab.dart';
+import 'admin_flash_sale_tab.dart';
 import 'admin_wallpaper_tab.dart';
 import '../../glass/glass.dart';
 
@@ -234,6 +235,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       if (role == ZenimeRole.developer) 'Pemegang Role',
       'Wallpaper',
       if (canReviewSticker) 'Stiker',
+      if (canReviewSticker) 'Flash Sale',
       'Info',
     ];
     final tab = _tab < labels.length ? _tab : 0;
@@ -295,6 +297,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               ),
               if (canReviewSticker)
                 AdminStickerTab(
+                  refresh: _refresh,
+                  busy: _processing,
+                  onAction: _run,
+                ),
+              if (canReviewSticker)
+                AdminFlashSaleTab(
                   refresh: _refresh,
                   busy: _processing,
                   onAction: _run,

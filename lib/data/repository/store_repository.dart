@@ -24,8 +24,16 @@ class StoreRepository {
         .toList();
   }
 
-  Future<List<PremiumPackage>> getPremiumPackages() =>
-      _list('zenime-list-packages', PremiumPackage.fromJson);
+  /// Daftar paket Premium + status Flash Sale dalam satu panggilan.
+  Future<PremiumStore> getPremiumStore() async {
+    final res = await _dio.get<dynamic>('functions/v1/zenime-list-packages');
+    final data = res.data;
+    final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    return PremiumStore.fromJson(map);
+  }
+
+  Future<List<PremiumPackage>> getPremiumPackages() async =>
+      (await getPremiumStore()).packages;
 
   Future<List<CoinPackage>> getCoinPackages() =>
       _list('zenime-list-coin-packages', CoinPackage.fromJson);

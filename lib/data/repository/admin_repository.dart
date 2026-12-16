@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/firebase_config.dart';
 import '../models/admin_models.dart';
+import '../models/store_models.dart' show FlashSale;
 
 /// Error yang pesannya sudah siap ditampilkan ke user.
 class AdminException implements Exception {
@@ -194,4 +195,48 @@ class AdminRepository {
         {'message_id': messageId},
         'Gagal hapus pesan',
       );
+
+  // --------------------------------------------------------- Flash Sale
+  // POST zenime-admin-flash-sale -> balikin { success, flash_sale }.
+  // Role (developer/admin) dicek di Edge Function dan ULANG di SQL.
+
+  Future<FlashSale> _flashSale(Map<String, dynamic> body, String fallback) =>
+      _guard(fallback, () async {
+        final res = await _dio.post<dynamic>(
+          'functions/v1/zenime-admin-flash-sale',
+          data: body,
+          options: Options(headers: {'Authorization': await _authHeader()}),
+        );
+        final d = res.data;
+        final map = d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
+        if (map['success'] != true) {
+          final err = map['error'];
+          throw AdminException(err is String && err.trim().isNotEmpty ? err.trim() : fallback);
+        }
+        final fs = map['flash_sale'];
+        return FlashSale.fromJson(fs is Map ? Map<String, dynamic>.from(fs) : {});
+      });
+
+  /// Baca setting Flash Sale saat ini (buat isi form).
+  Future<FlashSale> getFlashSale() =>
+      _flashSale({'action': 'get'}, 'Gagal memuat flash sale');
+
+  /// Simpan setting Flash Sale. [endsAt] UTC ISO-8601, null = tanpa batas waktu.
+  Future<FlashSale> saveFlashSale({
+    required bool active,
+    required int percent,
+    int roundTo = 500,
+    String? title,
+    String? subtitle,
+    DateTime? endsAt,
+  }) =>
+      _flashSale({
+        'action': 'save',
+        'active': active,
+        'percent': percent,
+        'round_to': roundTo,
+        if (title != null) 'title': title,
+        if (subtitle != null) 'subtitle': subtitle,
+        'ends_at': endsAt?.toUtc().toIso8601String(),
+      }, 'Gagal simpan flash sale');
 }

@@ -300,9 +300,21 @@ final storeRepositoryProvider = Provider<StoreRepository>(
   (ref) => StoreRepository(ref.watch(supabaseDioProvider)),
 );
 
-/// Daftar paket Premium. Melempar kalau gagal (UI tampilkan coba lagi).
+/// Halaman Premium (paket + flash sale) dalam satu panggilan. Melempar kalau
+/// gagal (UI tampilkan coba lagi).
+final premiumStoreProvider = FutureProvider.autoDispose<PremiumStore>(
+  (ref) => ref.watch(storeRepositoryProvider).getPremiumStore(),
+);
+
+/// Daftar paket Premium (turunan dari premiumStoreProvider, 1x fetch).
 final premiumPackagesProvider = FutureProvider.autoDispose<List<PremiumPackage>>(
-  (ref) => ref.watch(storeRepositoryProvider).getPremiumPackages(),
+  (ref) async => (await ref.watch(premiumStoreProvider.future)).packages,
+);
+
+/// Status Flash Sale Premium (null = tidak sedang live). Dipakai kartu Home
+/// dan harga coret di halaman Premium.
+final flashSaleProvider = FutureProvider.autoDispose<FlashSale?>(
+  (ref) async => (await ref.watch(premiumStoreProvider.future)).flashSale,
 );
 
 /// Daftar paket top up ZCoin. Melempar kalau gagal.

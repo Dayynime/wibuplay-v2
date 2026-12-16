@@ -26,6 +26,7 @@ class PremiumPackage {
     this.badge,
     this.bonusCoin = 0,
     this.bonusXp = 0,
+    this.salePrice,
   });
 
   final String id;
@@ -33,6 +34,10 @@ class PremiumPackage {
   final String durationText;
   final int price;
   final String? badge;
+
+  /// Harga flash sale dari server (sudah dibulatkan, SAMA dengan yang ditagih
+  /// saat checkout). null = tidak sedang diskon. Hanya dipakai di app.
+  final int? salePrice;
 
   /// Bonus XP (masuk level & leaderboard bulanan) setelah pembayaran
   /// terverifikasi. 0 = tanpa bonus / server belum kirim field-nya.
@@ -42,15 +47,32 @@ class PremiumPackage {
   /// (0 = tanpa bonus / server belum kirim field-nya).
   final int bonusCoin;
 
-  factory PremiumPackage.fromJson(Map<String, dynamic> j) => PremiumPackage(
-        id: j['id']?.toString() ?? '',
-        label: j['label']?.toString() ?? '',
-        durationText: j['duration_text']?.toString() ?? '',
-        price: _int(j['price']),
-        badge: _strOrNull(j['badge']),
-        bonusCoin: _int(j['bonus_coin']),
-        bonusXp: _int(j['bonus_xp']),
-      );
+  factory PremiumPackage.fromJson(Map<String, dynamic> j) {
+    final price = _int(j['price']);
+    final rawSale = j['sale_price'];
+    int? sale;
+    if (rawSale != null) {
+      final s = _int(rawSale);
+      // Anggap diskon hanya kalau benar-benar lebih murah dari harga asli.
+      if (s > 0 && s < price) sale = s;
+    }
+    return PremiumPackage(
+      id: j['id']?.toString() ?? '',
+      label: j['label']?.toString() ?? '',
+      durationText: j['duration_text']?.toString() ?? '',
+      price: price,
+      badge: _strOrNull(j['badge']),
+      bonusCoin: _int(j['bonus_coin']),
+      bonusXp: _int(j['bonus_xp']),
+      salePrice: sale,
+    );
+  }
+
+  /// Sedang diskon flash sale?
+  bool get onSale => salePrice != null;
+
+  /// Harga yang berlaku sekarang (diskon kalau ada, kalau tidak harga asli).
+  int get effectivePrice => salePrice ?? price;
 
   /// "12 bulan" -> 12, "1 tahun" -> 12. null kalau teks durasi tidak berangka.
   int? get months {
@@ -87,6 +109,79 @@ Map<String, int> premiumSavingPercents(List<PremiumPackage> packages) {
     if (pct >= 5) out[p.id] = pct;
   }
   return out;
+}
+
+/// Status Flash Sale Premium dari server (top-level `flash_sale` di
+/// `zenime-list-packages`, atau hasil `zenime-admin-flash-sale`).
+class FlashSale {
+  const FlashSale({
+    required this.active,
+    required this.title,
+    this.subtitle,
+    this.percent = 0,
+    this.roundTo = 500,
+    this.endsAt,
+  });
+
+  final bool active;
+  final String title;
+  final String? subtitle;
+  final int percent;
+
+  /// Pembulatan harga (rupiah). Hanya relevan di form admin.
+  final int roundTo;
+
+  /// Waktu berakhir (UTC dari server). null = tanpa batas waktu.
+  final DateTime? endsAt;
+
+  /// Aktif DAN belum lewat waktunya (dipakai untuk tampilan).
+  bool get isLive =>
+      active && (endsAt == null || endsAt!.isAfter(DateTime.now()));
+
+  factory FlashSale.fromJson(Map<String, dynamic> j) {
+    DateTime? ends;
+    final raw = j['ends_at'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      ends = DateTime.tryParse(raw)?.toLocal();
+    }
+    return FlashSale(
+      active: j['active'] == true,
+      title: j['title']?.toString().trim().isNotEmpty == true
+          ? j['title'].toString()
+          : 'Flash Sale Premium',
+      subtitle: _strOrNull(j['subtitle']),
+      percent: _int(j['percent']),
+      roundTo: j['round_to'] == null ? 500 : _int(j['round_to']),
+      endsAt: ends,
+    );
+  }
+}
+
+/// Isi halaman Premium dalam satu panggilan `zenime-list-packages`:
+/// daftar paket + status flash sale (null kalau tidak sedang live).
+class PremiumStore {
+  const PremiumStore({required this.packages, this.flashSale});
+
+  final List<PremiumPackage> packages;
+  final FlashSale? flashSale;
+
+  factory PremiumStore.fromJson(Map<String, dynamic> j) {
+    final rawP = j['packages'];
+    final pkgs = rawP is List
+        ? rawP
+            .whereType<Map>()
+            .map((e) => PremiumPackage.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <PremiumPackage>[];
+    final rawFs = j['flash_sale'];
+    final fs = rawFs is Map
+        ? FlashSale.fromJson(Map<String, dynamic>.from(rawFs))
+        : null;
+    return PremiumStore(
+      packages: pkgs,
+      flashSale: (fs != null && fs.isLive) ? fs : null,
+    );
+  }
 }
 
 /// Paket top up ZCoin dari `zenime-list-coin-packages`. Port CoinPackage.

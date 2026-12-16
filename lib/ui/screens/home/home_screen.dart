@@ -22,6 +22,7 @@ import '../../components/manga_recommend.dart';
 import '../../components/poster_tint.dart';
 import '../../components/cards.dart';
 import '../../components/chat_ticker.dart';
+import '../../components/flash_sale.dart';
 import '../../components/comic_home_section.dart';
 import '../../components/movie_home_section.dart';
 import '../../components/common_components.dart';
@@ -485,6 +486,9 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
 
         // Festival Salju: kado harian (24 Des - 2 Jan).
         const EventHomeBanner(),
+
+        // Flash Sale Premium: tampil hanya saat sedang live.
+        const FlashSaleHomeCard(),
 
         // Urutan section mengikuti Beranda Zenime.
 
