@@ -248,7 +248,7 @@ class _AdminWallpaperTabState extends ConsumerState<AdminWallpaperTab> {
       return;
     }
     if (size > WallpaperRepository.maxUploadBytes) {
-      _snack('Ukuran maksimal 5 MB. Kompres dulu file-nya.');
+      _snack('Ukuran maksimal 20 MB. Kompres dulu file-nya.');
       return;
     }
     setState(() {
@@ -540,7 +540,7 @@ class _AdminWallpaperTabState extends ConsumerState<AdminWallpaperTab> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'GIF / WebP, maks 5 MB, resolusi 160x90 s/d 1920x1920. Server otomatis '
+            'GIF / WebP, maks 20 MB, resolusi 160x90 s/d 1920x1920. Server otomatis '
             'mengonversi ke WebP 720px 15fps dan memotong durasi maks 6 detik.',
             style: TextStyle(color: AppColors.textMuted, fontSize: 12, height: 1.35),
           ),

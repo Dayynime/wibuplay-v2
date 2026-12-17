@@ -24,7 +24,7 @@ class WallpaperRepository {
 
   final Dio _dio;
 
-  static const int maxUploadBytes = 5 * 1024 * 1024;
+  static const int maxUploadBytes = 20 * 1024 * 1024;
 
   static final RegExp _uidRe = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   static final RegExp _uuidRe =
@@ -211,7 +211,7 @@ class WallpaperRepository {
     final file = File(filePath);
     final size = await file.length();
     if (size <= 0 || size > maxUploadBytes) {
-      throw const WallpaperException('Ukuran file maksimal 5 MB');
+      throw const WallpaperException('Ukuran file maksimal 20 MB');
     }
     final mime = await detectMime(filePath);
     if (mime == null) throw const WallpaperException('File harus GIF atau WebP');
@@ -236,7 +236,8 @@ class WallpaperRepository {
     final uploader = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(minutes: 3),
+        // 20 MB di data seluler lambat bisa lebih dari 3 menit.
+        sendTimeout: const Duration(minutes: 8),
         receiveTimeout: const Duration(seconds: 60),
       ),
     );
