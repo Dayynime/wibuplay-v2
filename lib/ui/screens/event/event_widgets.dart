@@ -426,18 +426,18 @@ class _EventCountdownCircleState extends State<EventCountdownCircle> {
       behavior: HitTestBehavior.opaque,
       onTap: () => openNewYear(context),
       child: SizedBox(
-        width: 68,
+        width: 60,
         child: Column(
           children: [
             SizedBox(
-              width: 56,
-              height: 56,
+              width: 46,
+              height: 46,
               child: CustomPaint(
                 painter: _RingPainter(frac),
                 child: Center(
                   child: Container(
-                    width: 48,
-                    height: 48,
+                    width: 39,
+                    height: 39,
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(colors: [Color(0xFF22306A), Color(0xFF0F1530)]),
@@ -447,7 +447,7 @@ class _EventCountdownCircleState extends State<EventCountdownCircle> {
                       big,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: big.length > 4 ? 11.5 : 13,
+                        fontSize: big.length > 4 ? 10 : 12,
                         fontWeight: FontWeight.w900,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -456,7 +456,7 @@ class _EventCountdownCircleState extends State<EventCountdownCircle> {
                 ),
               ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 4),
             Text(
               after ? 'Tahun Baru' : '2027',
               style: const TextStyle(color: kEventGold, fontSize: 11, fontWeight: FontWeight.w800),

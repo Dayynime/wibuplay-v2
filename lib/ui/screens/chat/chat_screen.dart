@@ -495,7 +495,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           myName: s.myUsername.isEmpty ? 'Kamu' : s.myUsername,
                           myAvatarUrl: s.avatarUrls[s.myUid] ?? s.myAvatarUrl,
                         ),
-                        _buildRoomSwitch(),
                         // Pesan sematan hanya di Server 1.
                         if (ChatRoom.current == 1)
                           ChatPinBanner(
@@ -531,132 +530,111 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
-  /// Pilihan Server 1 / Server 2 Chat Global (diingat di HP ini).
-  Widget _buildRoomSwitch() {
+  /// Satu baris tab: Global 1 / Global 2 / Teman / Clan, dengan indikator
+  /// yang meluncur. Global 1/2 = Server 1/2 Chat Global (diingat di HP ini).
+  Widget _buildChatTabs(int privateBadge, int clanBadge) {
+    const labels = ['Global 1', 'Global 2', 'Teman', 'Clan'];
+    final badges = [0, 0, privateBadge, clanBadge];
     return ValueListenableBuilder<int>(
       valueListenable: ChatRoom.notifier,
       builder: (context, room, _) {
-        Widget pill(int r) {
-          final on = room == r;
-          return Expanded(
-            child: GestureDetector(
-              onTap: on ? null : () => ref.read(chatControllerProvider.notifier).switchRoom(r),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: on ? AppColors.accentViolet : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.dns_rounded, size: 14, color: on ? Colors.white : AppColors.textSecondary),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Server $r',
-                      style: TextStyle(
-                        color: on ? Colors.white : AppColors.textSecondary,
-                        fontSize: 12.5,
-                        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
+        final sel = _tab == 0 ? (room == 2 ? 1 : 0) : _tab + 1;
+        void tap(int j) {
+          if (j >= 2) {
+            _setTab(j - 1);
+            return;
+          }
+          final r = j + 1;
+          if (_tab != 0) _setTab(0);
+          if (room != r) ref.read(chatControllerProvider.notifier).switchRoom(r);
         }
 
-        return Container(
-          margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceElevated.withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(children: [pill(1), const SizedBox(width: 4), pill(2)]),
-        );
-      },
-    );
-  }
-
-  /// Tab Global / Teman / Clan: segmented dengan indikator biru yang meluncur.
-  Widget _buildChatTabs(int privateBadge, int clanBadge) {
-    const labels = ['Global', 'Teman', 'Clan'];
-    final badges = [0, privateBadge, clanBadge];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: AppColors.backgroundDarkSecondary,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0x12FFFFFF)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth / labels.length;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 380),
-                  curve: Curves.easeOutQuint,
-                  left: _tab * w,
-                  top: 0,
-                  bottom: 0,
-                  width: w,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.accentViolet,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.accentViolet.withValues(alpha: 0.4),
-                          blurRadius: 14,
-                          spreadRadius: -6,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Row(
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.backgroundDarkSecondary,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: const Color(0x12FFFFFF)),
+            ),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final w = c.maxWidth / labels.length;
+                return Stack(
                   children: [
-                    for (var i = 0; i < labels.length; i++)
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _setTab(i),
-                          // Center: label & angka tepat di tengah pil (vertikal).
-                          child: Center(
-                            child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 200),
-                                style: TextStyle(
-                                  color: _tab == i ? Colors.white : AppColors.textMuted,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                child: Text(labels[i]),
-                              ),
-                              _TabBadge(count: badges[i]),
-                            ],
-                          ),
-                          ),
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 380),
+                      curve: Curves.easeOutQuint,
+                      left: sel * w,
+                      top: 0,
+                      bottom: 0,
+                      width: w,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.accentViolet,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.accentViolet.withValues(alpha: 0.4),
+                              blurRadius: 14,
+                              spreadRadius: -6,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
+                    Row(
+                      children: [
+                        for (var i = 0; i < labels.length; i++)
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => tap(i),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (i < 2) ...[
+                                          Icon(
+                                            Icons.dns_rounded,
+                                            size: 13,
+                                            color: sel == i ? Colors.white : AppColors.textMuted,
+                                          ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        AnimatedDefaultTextStyle(
+                                          duration: const Duration(milliseconds: 200),
+                                          style: TextStyle(
+                                            color: sel == i ? Colors.white : AppColors.textMuted,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          child: Text(labels[i]),
+                                        ),
+                                        _TabBadge(count: badges[i]),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 

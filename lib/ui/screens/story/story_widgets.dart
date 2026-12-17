@@ -99,13 +99,13 @@ class _StoryBarState extends ConsumerState<StoryBar> {
     final others = users.where((u) => u.uid != widget.myUid).toList();
 
     return Container(
-      height: 92,
+      height: 76,
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        padding: const EdgeInsets.fromLTRB(10, 5, 10, 3),
         children: [
           // Festival Salju: hitung mundur ke 2027 (hilang sendiri di luar event).
           const EventCountdownCircle(),
@@ -161,12 +161,12 @@ class _StoryCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = 56.0;
+    const size = 46.0;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        width: 68,
+        width: 60,
         child: Column(
           children: [
             SizedBox(
@@ -200,21 +200,21 @@ class _StoryCircle extends StatelessWidget {
                       child: GestureDetector(
                         onTap: onPlus ?? onTap,
                         child: Container(
-                          width: 22,
-                          height: 22,
+                          width: 19,
+                          height: 19,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: AppColors.accentViolet,
                             border: Border.all(color: AppColors.backgroundDark, width: 2.5),
                           ),
-                          child: const Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                          child: const Icon(Icons.add_rounded, size: 13, color: Colors.white),
                         ),
                       ),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 4),
             Text(
               label,
               maxLines: 1,

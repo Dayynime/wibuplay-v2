@@ -143,46 +143,34 @@ class ChatPinBanner extends ConsumerWidget {
           builder: (_) => _PinsSheet(onJump: onJump),
         ),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+          padding: const EdgeInsets.fromLTRB(14, 7, 12, 7),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
           ),
+          // Satu baris tipis: ikon pin, jumlah, lalu cuplikan pesan pertama.
           child: Row(
             children: [
-              Container(
-                width: 3,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.accentViolet,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      pins.length == 1 ? 'Pesan disematkan' : '${pins.length} pesan disematkan',
-                      style: const TextStyle(
-                        color: AppColors.accentVioletLight,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      first.preview,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                    ),
-                  ],
+              const Icon(Icons.push_pin_rounded, color: AppColors.accentVioletLight, size: 15),
+              const SizedBox(width: 6),
+              Text(
+                pins.length == 1 ? 'Disematkan' : '${pins.length} disematkan',
+                style: const TextStyle(
+                  color: AppColors.accentVioletLight,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.push_pin_outlined, color: AppColors.textMuted, size: 20),
+              Expanded(
+                child: Text(
+                  first.preview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 18),
             ],
           ),
         ),
