@@ -34,9 +34,17 @@ class ChatConnected extends ChatRealtimeEvent {
 /// (postgres_changes INSERT + DELETE), heartbeat 25 detik, auto-reconnect
 /// dengan backoff.
 class ChatRealtimeClient {
-  ChatRealtimeClient();
+  /// [room] = server Chat Global (1 / 2). INSERT difilter per server;
+  /// DELETE tidak bisa difilter Realtime (cuma berisi id), jadi tetap semua
+  /// (aman: hanya menghapus id yang memang ada di layar).
+  ChatRealtimeClient({int room = 1})
+      : _room = room == 2 ? 2 : 1,
+        _topic = room == 2
+            ? 'realtime:public:global_chat_messages:room2'
+            : 'realtime:public:global_chat_messages';
 
-  static const String _topic = 'realtime:public:global_chat_messages';
+  final int _room;
+  final String _topic;
 
   final StreamController<ChatRealtimeEvent> _events =
       StreamController<ChatRealtimeEvent>.broadcast();
@@ -123,7 +131,12 @@ class ChatRealtimeClient {
       'payload': {
         'config': {
           'postgres_changes': [
-            {'event': 'INSERT', 'schema': 'public', 'table': 'global_chat_messages'},
+            {
+              'event': 'INSERT',
+              'schema': 'public',
+              'table': 'global_chat_messages',
+              'filter': 'room=eq.$_room',
+            },
             {'event': 'DELETE', 'schema': 'public', 'table': 'global_chat_messages'},
           ],
         },

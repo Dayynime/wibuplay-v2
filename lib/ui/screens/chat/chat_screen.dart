@@ -37,6 +37,7 @@ import 'private_chat_pane.dart';
 import 'chat_controller.dart';
 import 'chat_mute.dart';
 import 'chat_pin.dart';
+import 'chat_room.dart';
 import 'chat_reactions.dart';
 import 'chat_mention.dart';
 import '../../../data/chat_wallpaper_cache.dart';
@@ -339,7 +340,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
             ],
             // Sematkan pesan (developer/admin/moderator), termasuk pesan sendiri.
-            if (ref.read(canChatMuteProvider).valueOrNull == true)
+            // Pin hanya ada di Server 1.
+            if (ref.read(canChatMuteProvider).valueOrNull == true && ChatRoom.current == 1)
               ListTile(
                 leading: const Icon(Icons.push_pin_outlined, color: AppColors.accentViolet),
                 title: Text(
@@ -493,13 +495,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           myName: s.myUsername.isEmpty ? 'Kamu' : s.myUsername,
                           myAvatarUrl: s.avatarUrls[s.myUid] ?? s.myAvatarUrl,
                         ),
-                        ChatPinBanner(
-                          onJump: (id) {
-                            if (!s.messages.any((m) => m.id == id)) return false;
-                            _jumpToMessage(s, id);
-                            return true;
-                          },
-                        ),
+                        _buildRoomSwitch(),
+                        // Pesan sematan hanya di Server 1.
+                        if (ChatRoom.current == 1)
+                          ChatPinBanner(
+                            onJump: (id) {
+                              if (!s.messages.any((m) => m.id == id)) return false;
+                              _jumpToMessage(s, id);
+                              return true;
+                            },
+                          ),
                         Expanded(child: _buildList(s)),
                         if (s.replyTarget != null) _buildReplyBar(s.replyTarget!),
                         ChatMuteGate(
@@ -523,6 +528,57 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
         ),
       ),
+    );
+  }
+
+  /// Pilihan Server 1 / Server 2 Chat Global (diingat di HP ini).
+  Widget _buildRoomSwitch() {
+    return ValueListenableBuilder<int>(
+      valueListenable: ChatRoom.notifier,
+      builder: (context, room, _) {
+        Widget pill(int r) {
+          final on = room == r;
+          return Expanded(
+            child: GestureDetector(
+              onTap: on ? null : () => ref.read(chatControllerProvider.notifier).switchRoom(r),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: on ? AppColors.accentViolet : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.dns_rounded, size: 14, color: on ? Colors.white : AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Server $r',
+                      style: TextStyle(
+                        color: on ? Colors.white : AppColors.textSecondary,
+                        fontSize: 12.5,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(children: [pill(1), const SizedBox(width: 4), pill(2)]),
+        );
+      },
     );
   }
 

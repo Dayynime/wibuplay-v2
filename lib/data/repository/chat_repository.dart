@@ -26,12 +26,13 @@ class ChatRepository {
     return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
-  /// Pesan terbaru, urutan kronologis (lama -> baru).
-  Future<List<ChatMessage>> getMessages({int limit = 50}) async {
+  /// Pesan terbaru, urutan kronologis (lama -> baru). [room] = server 1 / 2.
+  Future<List<ChatMessage>> getMessages({int limit = 50, int room = 1}) async {
     final res = await _dio.get<dynamic>(
       'rest/v1/global_chat_messages',
       queryParameters: {
         'select': _messageColumns,
+        'room': 'eq.${room == 2 ? 2 : 1}',
         'order': 'created_at.desc',
         'limit': limit,
       },
@@ -58,11 +59,12 @@ class ChatRepository {
     int? replyToId,
     String? replyToUsername,
     String? replyToMessage,
+    int room = 1,
   }) async {
     try {
       final res = await _dio.post<dynamic>(
         'functions/v1/chat-global',
-        data: {'action': 'send', 'message': message, 'reply_to_id': replyToId},
+        data: {'action': 'send', 'message': message, 'reply_to_id': replyToId, 'room': room == 2 ? 2 : 1},
         options: await _authOptions(),
       );
       final d = res.data;

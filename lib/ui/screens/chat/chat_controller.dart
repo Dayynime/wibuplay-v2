@@ -9,6 +9,7 @@ import '../../../data/repository/chat_repository.dart';
 import '../../../providers.dart';
 import 'chat_session_cache.dart';
 import 'chat_mention.dart' show chatMentionRepositoryProvider;
+import 'chat_room.dart';
 
 const int _cooldownSeconds = 5;
 const int _maxMessageLength = 300;
@@ -113,6 +114,10 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
 
   ChatRepository get _repo => ref.read(chatRepositoryProvider);
 
+  /// Server Chat Global yang sedang tampil (1 / 2).
+  int _room = ChatRoom.current;
+  int get room => _room;
+
   @override
   ChatUiState build() {
     _alive = true;
@@ -120,11 +125,14 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
     final user = ref.read(authRepositoryProvider).currentUser;
     Future.microtask(_init);
     final name = user?.displayName;
+    _room = ChatRoom.current;
     // Kalau pernah dimuat di sesi ini, langsung tampilkan pesan + badge dari
     // cache (tanpa spinner); fetch terbaru jalan di belakang dan menimpa.
+    // Cache pesan hanya untuk Server 1.
+    final cached = _room == 1 ? ChatSessionCache.messages : const <ChatMessage>[];
     return ChatUiState(
-      messages: ChatSessionCache.messages,
-      isLoading: ChatSessionCache.messages.isEmpty,
+      messages: cached,
+      isLoading: cached.isEmpty,
       usernameColors: ChatSessionCache.usernameColors,
       userNumbers: ChatSessionCache.userNumbers,
       avatarUrls: ChatSessionCache.avatarUrls,
@@ -149,7 +157,8 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
     if (!_alive) return;
     state = f(state);
     ChatSessionCache.save(
-      messages: state.messages,
+      // Pesan Server 2 tidak disimpan ke cache (cache = Server 1).
+      messages: _room == 1 ? state.messages : ChatSessionCache.messages,
       premiumUids: state.premiumUids,
       clanTags: state.clanTags,
       levels: state.levels,
@@ -228,10 +237,30 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
     } catch (_) {}
   }
 
+  /// Pindah Server 1 / 2: kosongkan layar, sambung ulang realtime, muat ulang.
+  Future<void> switchRoom(int room) async {
+    final r = room == 2 ? 2 : 1;
+    if (r == _room || !_alive) return;
+    _room = r;
+    unawaited(ChatRoom.set(r));
+    await _realtimeSub?.cancel();
+    _realtime?.stop();
+    _realtime = null;
+    _update((s) => s.copyWith(
+          messages: r == 1 ? ChatSessionCache.messages : const [],
+          isLoading: true,
+          replyTarget: () => null,
+          errorMessage: () => null,
+        ));
+    _startRealtime();
+    await _refresh(initial: true);
+  }
+
   Future<void> _refresh({bool initial = false}) async {
+    final room = _room;
     try {
-      final fetched = await _repo.getMessages(limit: 50);
-      if (!_alive) return;
+      final fetched = await _repo.getMessages(limit: 50, room: room);
+      if (!_alive || room != _room) return;
       // Sama seperti Zenime: hasil server MENGGANTIKAN list, jadi pesan yang
       // baru masuk muncul dan pesan yang sudah dihapus ikut hilang.
       _update((s) => s.copyWith(
@@ -252,7 +281,7 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
   }
 
   void _startRealtime() {
-    final client = ChatRealtimeClient();
+    final client = ChatRealtimeClient(room: _room);
     _realtime = client;
     _realtimeSub = client.events.listen(_onRealtime);
     client.start();
@@ -351,6 +380,7 @@ class ChatController extends AutoDisposeNotifier<ChatUiState> {
         replyToId: reply?.id,
         replyToUsername: reply?.username,
         replyToMessage: reply?.message,
+        room: _room,
       );
       if (!_alive) return true;
       final exists = state.messages.any((m) => m.id == sent.id);

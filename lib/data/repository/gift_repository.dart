@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/support_models.dart';
+import '../../ui/screens/chat/chat_room.dart';
 import 'authed_function.dart';
 
 /// Status kuota Gift Premium milik user yang login (dari server).
@@ -172,11 +173,13 @@ class GiftRepository {
 
   /// Buat giveaway di chat global, atau di chat clan kalau [clan] true
   /// (khusus anggota clan). Return baris pesan kartu giveaway (global).
+  /// [room] = server Chat Global tempat kartu giveaway diposting (1 / 2).
   Future<Map<String, dynamic>?> createGiveaway({
     required int days,
     required int slots,
     String message = '',
     bool clan = false,
+    int? room,
   }) async {
     try {
       final d = await callAuthedFunction(_dio, 'premium-gift', {
@@ -185,6 +188,7 @@ class GiftRepository {
         'slots': slots,
         'message': message.trim(),
         if (clan) 'channel': 'clan',
+        if (!clan) 'room': (room ?? ChatRoom.current) == 2 ? 2 : 1,
       });
       final m = d is Map ? d['message'] : null;
       return m is Map ? Map<String, dynamic>.from(m) : null;
@@ -226,6 +230,7 @@ class GiftRepository {
     required String recipientUid,
     required int days,
     required String channel,
+    int? room,
   }) async {
     try {
       final d = await callAuthedFunction(_dio, 'premium-gift', {
@@ -233,6 +238,8 @@ class GiftRepository {
         'recipient_uid': recipientUid,
         'days': days,
         'channel': channel,
+        // Bubble gift di Chat Global: server yang sedang dipilih user.
+        if (channel == 'global') 'room': (room ?? ChatRoom.current) == 2 ? 2 : 1,
       });
       final m = d is Map ? d['message'] : null;
       return m is Map ? Map<String, dynamic>.from(m) : null;

@@ -10,6 +10,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'core/wp_video.dart';
 import 'core/achievements.dart';
+import 'ui/screens/chat/chat_room.dart';
 import 'ui/screens/achievement/achievement_screen.dart' show showAchievementToast;
 import 'data/repository/achievement_repository.dart' show AchievementSync;
 import 'core/firebase_config.dart';
@@ -109,6 +110,8 @@ Future<void> main() async {
   );
 
   final store = await LocalStore.open();
+  // Server Chat Global yang terakhir dipilih (1 / 2).
+  await ChatRoom.load();
   final glass = await GlassSettings.open();
   // Impor sekali favorit/riwayat/download dari database Room Zenime lama
   // (applicationId sama), supaya data tidak hilang saat update ke Wibuplay.
