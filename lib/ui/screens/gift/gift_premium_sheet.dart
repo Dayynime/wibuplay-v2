@@ -204,7 +204,8 @@ class _GiftSheetState extends ConsumerState<_GiftSheet> {
     if (!s.canGift) {
       return [
         const Text(
-          'Gift Premium hanya untuk yang pernah membeli Premium. Premium hasil gift tidak bisa diberikan lagi.',
+          'Belum ada Premium yang bisa kamu berikan. Kalau belum pernah membeli Premium, '
+          'kamu hanya bisa memberi sebanyak hari Premium yang pernah kamu terima dari klaim atau gift.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
       ];

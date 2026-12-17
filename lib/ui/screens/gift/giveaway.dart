@@ -470,7 +470,8 @@ class _CreateGiveawaySheetState extends ConsumerState<_CreateGiveawaySheet> {
     if (!s.canGift) {
       return [
         const Text(
-          'Giveaway hanya untuk yang pernah membeli Premium. Premium hasil gift tidak bisa dibagikan lagi.',
+          'Belum ada Premium yang bisa kamu bagikan. Kalau belum pernah membeli Premium, '
+          'kamu hanya bisa membagikan sebanyak hari Premium yang pernah kamu terima dari klaim atau gift.',
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
       ];
