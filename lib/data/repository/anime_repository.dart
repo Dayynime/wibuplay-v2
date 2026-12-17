@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/content_filter.dart';
+import '../../core/achievements.dart';
 import '../../core/firebase_config.dart';
 import '../../core/json_helper.dart';
 import '../api/api_service.dart';
@@ -599,6 +600,12 @@ class AnimeRepository {
     );
     await _store.insertOrUpdateHistory(entity);
     _sync((repo, uid) => repo.syncWatchProgress(uid, entity));
+    AchievementTracker.instance?.onProgress(
+      movieId: movieId,
+      episodeId: episodeId,
+      positionMs: playbackPositionMs,
+      durationMs: durationMs,
+    );
   }
 
   Future<void> deleteHistory(String id) async {

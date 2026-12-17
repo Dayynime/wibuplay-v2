@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wibuplay/core/wp_video.dart';
+import '../../../core/achievements.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../data/repository/authed_function.dart';
@@ -132,6 +133,7 @@ class DanmakuController extends ChangeNotifier {
     if (key == null) return 'Video belum siap';
     try {
       final it = await _api.send(key, tMs, body, color);
+      AchievementTracker.instance?.onDanmaku();
       if (key != _key) return null;
       _items = [..._items, it]..sort((a, b) => a.tMs != b.tMs ? a.tMs.compareTo(b.tMs) : a.id.compareTo(b.id));
       version++;

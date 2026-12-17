@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../core/achievements.dart';
 
 import '../../core/firebase_config.dart';
 import '../models/chat_models.dart';
@@ -116,7 +117,9 @@ class ClanRepository {
       },
     );
     final rows = _rows(res.data);
-    return rows.isEmpty ? null : ClanMember.fromJson(rows.first);
+    if (rows.isEmpty) return null;
+    AchievementTracker.instance?.onClanActive();
+    return ClanMember.fromJson(rows.first);
   }
 
   /// Apakah user sudah punya request join yang menunggu di clan ini.

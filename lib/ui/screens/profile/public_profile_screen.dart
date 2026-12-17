@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../achievement/achievement_showcase.dart';
 import '../../components/user_name_text.dart';
 import '../../components/rarity_chip.dart';
 import '../../../data/repository/safety_repository.dart' show ReportChannel;
@@ -455,6 +456,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         const SizedBox(height: 10),
         if (!_isMe) StreakProfileCard(uid: uid, name: name, avatarUrl: avatarUrl),
         RespectCard(uid: uid, name: name, isMe: _isMe),
+        AchievementShowcase(uid: uid, isMe: _isMe),
         const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

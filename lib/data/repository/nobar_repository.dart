@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../core/achievements.dart';
 
 import '../models/nobar_models.dart';
 import '../voice/nobar_voice.dart' show NobarVoiceToken;
@@ -60,7 +61,7 @@ class NobarRepository {
     int positionMs = 0,
   }) async {
     const f = 'Gagal membuat room nobar';
-    return _room(
+    final room = _room(
       await _call({
         'action': 'create',
         'movie_id': movieId,
@@ -71,16 +72,22 @@ class NobarRepository {
       }, f),
       f,
     );
+    AchievementTracker.instance?.onNobar(room.id);
+    return room;
   }
 
   Future<NobarRoom> joinByCode(String code) async {
     const f = 'Gagal masuk room';
-    return _room(await _call({'action': 'join', 'code': code}, f), f);
+    final room = _room(await _call({'action': 'join', 'code': code}, f), f);
+    AchievementTracker.instance?.onNobar(room.id);
+    return room;
   }
 
   Future<NobarRoom> joinById(String id) async {
     const f = 'Gagal masuk room';
-    return _room(await _call({'action': 'join', 'id': id}, f), f);
+    final room = _room(await _call({'action': 'join', 'id': id}, f), f);
+    AchievementTracker.instance?.onNobar(room.id);
+    return room;
   }
 
   /// Ambil data room terbaru, sekaligus heartbeat "aku masih di sini".

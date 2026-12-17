@@ -12,6 +12,7 @@ import 'package:wibuplay/core/review_prompter.dart';
 import 'package:wibuplay/core/wp_video.dart';
 
 import '../../../core/error_message.dart';
+import '../../../core/achievements.dart';
 import '../../../core/pip_controller.dart';
 import '../../../core/premium_access.dart';
 import '../../../core/theme/app_colors.dart';
@@ -177,6 +178,9 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
 
   /// Season yang sedang ditampilkan di daftar episode (null = season episode ini).
   int? _season;
+
+  /// true = episode series ini episode terakhir (untuk achievement "Pemburu Series").
+  bool _isFinalEp = false;
   String _histPoster = '';
   bool _histReady = false;
   final GlobalKey _commentsKey = GlobalKey();
@@ -816,6 +820,7 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     if (vc.isSeekPending) return;
     final dur = vc.value.duration.inMilliseconds;
     if (dur <= 0) return;
+    if (_isFinalEp) AchievementTracker.instance?.reportFinalEpisode(_movieKey, _dlKey);
     unawaited(_repo.saveWatchProgress(
       movieId: _movieKey,
       movieTitle: _histTitle,
@@ -989,6 +994,8 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
 
     final title = detail?.title ?? dlEntry?.animeTitle;
     _histTitle = title ?? (_isSeries ? 'Series' : 'Film');
+    final eps = detail?.episodes ?? const <MbEpisode>[];
+    _isFinalEp = _isSeries && eps.isNotEmpty && eps.last.id == widget.movieId;
     if (detail?.episodeNo != null) {
       _epIndex = '${detail!.episodeNo}';
       _epLabel = detail!.episodeLabel ?? 'Episode ${detail!.episodeNo}';

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error_message.dart';
+import '../../../core/achievements.dart';
 import '../../../data/models/anime_item.dart';
 import '../../../data/models/episode_item.dart';
 import '../../../data/models/moviebox_models.dart';
@@ -334,6 +335,19 @@ class PlayerController
     ep ??= s.streamData?.episode;
     final anime = s.anime;
     final dl = ref.read(localStoreProvider).downloadFor(s.currentEpisodeId);
+    // Achievement "Tamat": episode ini episode terakhir dari anime yang sudah
+    // selesai tayang (status bukan ongoing, tidak ada episode berikutnya).
+    final status = (anime?.status ?? '').toLowerCase();
+    final sd = s.streamData;
+    if (!isMbMovieId(s.movieId) &&
+        status.isNotEmpty &&
+        !status.contains('ongoing') &&
+        sd != null &&
+        sd.episode != null &&
+        !sd.hasNextEpisode &&
+        sd.episodeNext == null) {
+      AchievementTracker.instance?.reportFinalEpisode(s.movieId, s.currentEpisodeId);
+    }
     if (s.currentEpisodeId.trim().isNotEmpty && (anime != null || dl != null)) {
       await ref.read(repositoryProvider).saveWatchProgress(
             movieId: s.movieId,

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../core/achievements.dart';
 
 import '../models/comment_models.dart';
 import 'authed_function.dart';
@@ -79,6 +80,7 @@ class CommentRepository {
     if (data is! Map) {
       throw Exception('Server tidak mengembalikan komentar yang terkirim');
     }
+    AchievementTracker.instance?.onComment();
     return EpisodeComment.fromJson(Map<String, dynamic>.from(data));
   }
 

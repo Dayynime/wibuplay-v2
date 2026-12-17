@@ -6,6 +6,7 @@ import '../../../data/models/account_models.dart' show formatZCoin;
 import '../../../providers.dart';
 import '../../app_routes.dart';
 import '../library/library_screens.dart';
+import '../achievement/achievement_screen.dart';
 import '../store/coin_screen.dart';
 import '../store/premium_screen.dart';
 import '../games/zenime_games_screen.dart';
@@ -44,6 +45,7 @@ class MenuScreen extends ConsumerWidget {
       _MenuItem('Komik', Icons.menu_book_rounded, 200, () => openComic(context)),
       _MenuItem('Riwayat', Icons.history_rounded, 150, () => push(const HistoryScreen())),
       _MenuItem('Favorit', Icons.favorite_rounded, 300, () => push(const FavoritesScreen())),
+      _MenuItem('Achievement', Icons.military_tech_rounded, 48, () => push(const AchievementScreen())),
     ];
 
     return GlassScaffold(

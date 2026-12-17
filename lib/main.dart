@@ -9,6 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core/wp_video.dart';
+import 'core/achievements.dart';
+import 'ui/screens/achievement/achievement_screen.dart' show showAchievementToast;
+import 'data/repository/achievement_repository.dart' show AchievementSync;
 import 'core/firebase_config.dart';
 import 'core/image_cache.dart';
 import 'core/remote_config_manager.dart';
@@ -110,6 +113,15 @@ Future<void> main() async {
   // Impor sekali favorit/riwayat/download dari database Room Zenime lama
   // (applicationId sama), supaya data tidak hilang saat update ke Wibuplay.
   await ZenimeRoomMigration.run(store);
+  // Achievement lokal: impor riwayat lama sekali, lalu toast saat tier baru terbuka.
+  await AchievementTracker.init(store.history)
+      .timeout(const Duration(seconds: 2), onTimeout: () {});
+  AchievementTracker.instance?.onUnlock = (def, tier) {
+    showAchievementToast(def, tier);
+    AchievementSync.schedule();
+  };
+  // Kirim tier ke server sekali setelah app siap (login & Firebase sudah jalan).
+  AchievementSync.schedule(const Duration(seconds: 20));
 
   runApp(
     ProviderScope(
