@@ -19,7 +19,7 @@ class NobarException implements Exception {
 }
 
 /// Nobar lewat Edge Function `nobar-room`. UID diambil server dari Firebase
-/// ID Token; kapasitas (maks 5), host, dan kick ditentukan server.
+/// ID Token; kapasitas (maks 100), host, dan kick ditentukan server.
 class NobarRepository {
   NobarRepository(this._dio);
 

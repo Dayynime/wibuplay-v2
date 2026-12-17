@@ -44,7 +44,7 @@ class _SyncTarget {
   int get nowMs => playing ? positionMs + DateTime.now().difference(at).inMilliseconds + 150 : positionMs;
 }
 
-/// Layar Nobar: video yang dikontrol host + voice chat maks 5 orang.
+/// Layar Nobar: video yang dikontrol host + voice chat sampai 100 orang.
 ///
 /// Sinkron video lewat Realtime Broadcast topik `nobar-<id>`:
 /// - host mengirim `sync` {ep, pos, playing} tiap 2 detik & setiap ada perubahan;

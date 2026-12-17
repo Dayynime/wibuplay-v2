@@ -2,7 +2,7 @@
 library;
 
 /// Batas anggota per room (sama dengan server).
-const int kNobarMaxMembers = 5;
+const int kNobarMaxMembers = 100;
 
 class NobarMember {
   const NobarMember({

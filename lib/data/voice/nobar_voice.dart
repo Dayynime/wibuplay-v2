@@ -50,7 +50,7 @@ class NobarPeerVoice {
   final bool mutedByMe;
 }
 
-/// Voice chat Nobar memakai LiveKit (SFU), maksimal 5 orang, audio saja.
+/// Voice chat Nobar memakai LiveKit (SFU), sampai 100 orang per room, audio saja.
 ///
 /// Semua HP tersambung ke satu server LiveKit, bukan saling peer-to-peer.
 /// Jauh lebih tahan di data seluler dibanding mesh WebRTC.

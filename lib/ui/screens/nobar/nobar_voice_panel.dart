@@ -104,14 +104,17 @@ class NobarMembersStrip extends StatelessWidget {
                                     ),
                           )
                         : _EmptySlot(onTap: onInvite);
-              // Room Panggung Nobar Town bisa lebih dari 5 orang: geser samping.
-              final slots = room.maxMembers > members.length ? room.maxMembers : members.length;
-              if (slots <= 5) {
+              // Room kecil (<= 5): semua slot tampil, sisanya tombol Undang.
+              if (room.maxMembers <= 5) {
+                final slots = room.maxMembers > members.length ? room.maxMembers : members.length;
                 return Row(children: [for (var i = 0; i < slots; i++) Expanded(child: slot(i))]);
               }
+              // Room besar (sampai 100 orang): anggota yang ada + SATU tombol
+              // Undang di ujung (bukan puluhan slot kosong), geser samping.
+              final count = members.length + (members.length < room.maxMembers ? 1 : 0);
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(children: [for (var i = 0; i < slots; i++) SizedBox(width: 66, child: slot(i))]),
+                child: Row(children: [for (var i = 0; i < count; i++) SizedBox(width: 66, child: slot(i))]),
               );
             }),
           ],
