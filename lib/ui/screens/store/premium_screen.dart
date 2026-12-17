@@ -13,6 +13,7 @@ import '../../components/shimmer.dart';
 import '../auth/login_screen.dart';
 import '../../components/flash_sale.dart';
 import 'checkout_sheet.dart';
+import 'payment_screens.dart';
 import 'store_widgets.dart';
 import '../../glass/glass.dart';
 
@@ -89,7 +90,33 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
       gradient: kGoldGradient,
       onGradient: kPremiumOnGold,
       onLaunched: () => ref.invalidate(premiumStatusProvider(user.uid)),
+      // Bayar langsung di app (tanpa browser): QRIS Aulaa & manual.
+      onPayQris: (code) => _openPay(
+        QrisPaymentScreen(
+          zenimeCode: code,
+          packageId: pkg.id,
+          title: 'Paket ${pkg.label}',
+          onPaid: () => ref.invalidate(premiumStatusProvider(user.uid)),
+        ),
+        user.uid,
+      ),
+      onPayManual: (code) => _openPay(
+        ManualPaymentScreen(
+          zenimeCode: code,
+          packageId: pkg.id,
+          title: 'Paket ${pkg.label}',
+          onPaid: () => ref.invalidate(premiumStatusProvider(user.uid)),
+        ),
+        user.uid,
+      ),
     );
+  }
+
+  void _openPay(Widget screen, String uid) {
+    if (!mounted) return;
+    Navigator.of(context)
+        .push<void>(fadeRoute(screen))
+        .then((_) => ref.invalidate(premiumStatusProvider(uid)));
   }
 
   @override

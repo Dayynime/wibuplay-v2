@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../data/repository/store_payment_repository.dart';
 import '../../../providers.dart';
 import 'store_widgets.dart';
 import '../../glass/glass.dart';
@@ -11,7 +12,9 @@ import '../../glass/glass.dart';
 /// Bottom sheet checkout yang dipakai bareng halaman Premium dan ZCoin.
 /// Port CheckoutSheet.kt: ringkasan pesanan, kode akun (bisa disalin), bayar
 /// QRIS, dan opsi pembeli luar negeri (diverifikasi manual admin).
-/// Pembayaran sendiri terjadi di halaman storefront (browser).
+/// Pembayaran terjadi di halaman storefront (browser), KECUALI [onPayQris] /
+/// [onPayManual] diisi: sheet ditutup lalu callback dipanggil dengan kode akun
+/// (dipakai Premium untuk membuka layar bayar di dalam app).
 Future<void> showCheckoutSheet(
   BuildContext context, {
   required String uid,
@@ -24,6 +27,8 @@ Future<void> showCheckoutSheet(
   required Gradient gradient,
   required Color onGradient,
   VoidCallback? onLaunched,
+  void Function(String zenimeCode)? onPayQris,
+  void Function(String zenimeCode)? onPayManual,
 }) {
   return showGlassSheet<void>(
     context: context,
@@ -44,6 +49,8 @@ Future<void> showCheckoutSheet(
       gradient: gradient,
       onGradient: onGradient,
       onLaunched: onLaunched,
+      onPayQris: onPayQris,
+      onPayManual: onPayManual,
     ),
   );
 }
@@ -60,6 +67,8 @@ class _CheckoutSheet extends ConsumerStatefulWidget {
     required this.gradient,
     required this.onGradient,
     this.onLaunched,
+    this.onPayQris,
+    this.onPayManual,
   });
 
   final String uid;
@@ -72,6 +81,8 @@ class _CheckoutSheet extends ConsumerStatefulWidget {
   final Gradient gradient;
   final Color onGradient;
   final VoidCallback? onLaunched;
+  final void Function(String zenimeCode)? onPayQris;
+  final void Function(String zenimeCode)? onPayManual;
 
   @override
   ConsumerState<_CheckoutSheet> createState() => _CheckoutSheetState();
@@ -80,9 +91,32 @@ class _CheckoutSheet extends ConsumerStatefulWidget {
 class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
   bool _copied = false;
 
+  /// Bayar di dalam app: ikuti saklar Remote Config store (sama dengan web).
+  /// null = belum dicek (tombol tetap aktif; server tetap menolak kalau mati).
+  ({bool auto, bool manual})? _opts;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.onPayQris != null || widget.onPayManual != null) {
+      StorePaymentRepository().options().then((o) {
+        if (mounted) setState(() => _opts = o);
+      });
+    }
+  }
+
+  bool get _qrisOff => widget.onPayQris != null && _opts?.auto == false;
+  bool get _manualOff => widget.onPayManual != null && _opts?.manual == false;
+
   Future<void> _copy(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (mounted) setState(() => _copied = true);
+  }
+
+  /// Tutup sheet lalu buka layar bayar di dalam app.
+  void _inApp(void Function(String) cb, String code) {
+    Navigator.of(context).pop();
+    cb(code);
   }
 
   Future<void> _open(String base, String code) async {
@@ -260,21 +294,29 @@ class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Kode ikut terkirim ke halaman pembayaran. Salin kalau perlu diisi manual.',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+        Text(
+          widget.onPayQris != null
+              ? 'Pembayaran dibuka langsung di dalam app untuk akun ini.'
+              : 'Kode ikut terkirim ke halaman pembayaran. Salin kalau perlu diisi manual.',
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
         const SizedBox(height: 20),
         Material(
           color: Colors.transparent,
           child: Ink(
             decoration: BoxDecoration(
-              gradient: widget.gradient,
+              // QRIS mati di Remote Config -> tombol abu-abu (tidak bisa ditekan).
+              gradient: _qrisOff ? null : widget.gradient,
+              color: _qrisOff ? AppColors.surfaceElevated : null,
               borderRadius: BorderRadius.circular(16),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => _open(widget.qrisUrl, code),
+              onTap: _qrisOff
+                  ? null
+                  : () => widget.onPayQris != null
+                      ? _inApp(widget.onPayQris!, code)
+                      : _open(widget.qrisUrl, code),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Row(
@@ -297,15 +339,21 @@ class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        const Center(
+        Center(
           child: Text(
-            'Aktif otomatis setelah pembayaran berhasil.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+            _qrisOff
+                ? 'QRIS otomatis sedang tidak tersedia. Coba lagi nanti.'
+                : 'Aktif otomatis setelah pembayaran berhasil.',
+            style: TextStyle(color: _qrisOff ? AppColors.errorRed : AppColors.textMuted, fontSize: 11),
           ),
         ),
         const SizedBox(height: 14),
         OutlinedButton(
-          onPressed: () => _open(widget.manualUrl, code),
+          onPressed: _manualOff
+              ? null
+              : () => widget.onPayManual != null
+                  ? _inApp(widget.onPayManual!, code)
+                  : _open(widget.manualUrl, code),
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: AppColors.surfaceElevated),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -337,6 +385,14 @@ class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
             ],
           ),
         ),
+        if (_manualOff)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Pembayaran manual sedang tidak tersedia. Coba lagi nanti.',
+              style: TextStyle(color: AppColors.errorRed, fontSize: 11),
+            ),
+          ),
         const SizedBox(height: 14),
         const Row(
           mainAxisAlignment: MainAxisAlignment.center,
