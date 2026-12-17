@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 /// Pembayaran Premium langsung dari app, lewat API JSON Zenime Store
-/// (https://zenime.biz.id) yang SAMA dengan yang dipakai halaman web
+/// (https://www.zenime.biz.id) yang SAMA dengan yang dipakai halaman web
 /// beli-premium & bayar-manual. App tidak memegang service key: validasi kode
 /// akun, paket, rate limit, dan saklar metode bayar tetap di server store.
 ///
@@ -26,7 +26,9 @@ class StorePaymentRepository {
           ),
         );
 
-  static const String storeBaseUrl = 'https://zenime.biz.id';
+  // Pakai www: domain tanpa www dialihkan (308) ke www, dan Dio tidak
+  // mengikuti pengalihan untuk POST (buat tagihan / upload bukti).
+  static const String storeBaseUrl = 'https://www.zenime.biz.id';
 
   /// Gambar QRIS statis untuk pembayaran manual (sama dengan di web).
   static const String manualQrisUrl = '$storeBaseUrl/static/img/qris-manual.png';
