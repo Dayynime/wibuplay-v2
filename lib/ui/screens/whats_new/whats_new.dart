@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../redesign/z_kit.dart';
-import '../bubble_skin/bubble_skin_shop_screen.dart';
+import '../achievement/achievement_screen.dart';
+import '../store/premium_screen.dart';
 
 // -----------------------------------------------------------------------------
 // "Yang baru": petunjuk singkat fitur baru, muncul SEKALI setelah update.
@@ -14,12 +15,13 @@ import '../bubble_skin/bubble_skin_shop_screen.dart';
 // app di belakangnya tetap terlihat. Ketuk luar kartu / ✕ = tutup.
 //
 // Cara pakai di update berikutnya: ganti [kWhatsNewId] dan isi [_tips].
-// 3.2.8: Api Streak, Story 24 jam, Respek, Toko Bubble Chat.
+// 3.2.9: Flash Sale, Series, Achievement, Nobar 100, Wallpaper 20 MB,
+// Gift Premium hasil klaim, Top up di app, Chat Global Server 2.
 // User yang id tersimpannya beda akan melihatnya sekali; install baru
 // langsung ditandai sudah lihat (lewat OnboardingGate).
 // -----------------------------------------------------------------------------
 
-const String kWhatsNewId = '3.2.8';
+const String kWhatsNewId = '3.2.9';
 
 /// Dipasang di dalam AuthGate (user sudah login), membungkus AppShell.
 class WhatsNewHost extends ConsumerStatefulWidget {
@@ -101,39 +103,72 @@ class _Tip {
 }
 
 final List<_Tip> _tips = [
-  const _Tip(
-    icon: Icons.local_fire_department_rounded,
-    color: Color(0xFFFF8A2A),
-    jp: 'ストリーク',
-    title: 'Api Streak',
-    desc: 'Saling kirim DM tiap hari bareng teman biar apinya nyala & naik level: '
-        'oranye, pink, ungu, sampai biru. Pamerin ke story atau WA / IG / TikTok!',
+  _Tip(
+    icon: Icons.bolt_rounded,
+    color: const Color(0xFFFFC53D),
+    jp: 'セール',
+    title: 'Flash Sale',
+    desc: 'Premium kadang diskon dalam waktu terbatas. Pantau kartu Flash Sale '
+        'di Home, buruan sebelum hitung mundurnya habis!',
+    action: 'Lihat Premium',
+    open: (_) => const PremiumScreen(),
   ),
   const _Tip(
-    icon: Icons.amp_stories_rounded,
+    icon: Icons.live_tv_rounded,
     color: Color(0xFFFF3D9A),
-    jp: 'ストーリー',
-    title: 'Story 24 jam',
-    desc: 'Posting foto, kartu anime, atau rating di atas Chat Global. '
-        'Lihat siapa yang melihat, kasih reaksi, dan balas lewat DM.',
-  ),
-  const _Tip(
-    icon: Icons.workspace_premium_rounded,
-    color: Color(0xFFFFC53D),
-    jp: 'リスペクト',
-    title: 'Respek',
-    desc: 'Kasih respek ke user lain dari profilnya: Ramah, Lucu, Penolong, dan lainnya. '
-        'Kumpulkan sampai dapat lencana Perunggu hingga Berlian.',
+    jp: 'シリーズ',
+    title: 'Series di Film',
+    desc: 'Sekarang ada Series juga di menu Film. '
+        'Nonton drama & series favorit tanpa pindah app.',
   ),
   _Tip(
-    icon: Icons.chat_bubble_rounded,
-    color: const Color(0xFF8CC3FF),
-    jp: 'バブル',
-    title: 'Toko Bubble Chat',
-    desc: 'Ganti tampilan bubble chat kamu di Chat Global & Clan. '
-        'Ada yang imut, keren, sampai mewah.',
-    action: 'Lihat toko',
-    open: (_) => const BubbleSkinShopScreen(),
+    icon: Icons.military_tech_rounded,
+    color: const Color(0xFFB98CFF),
+    jp: '実績',
+    title: 'Achievement',
+    desc: 'Kumpulkan 14 emblem dari nonton, nobar, komen, sampai begadang. '
+        'Naik tier dan pamerin di profil publik kamu.',
+    action: 'Lihat achievement',
+    open: (_) => const AchievementScreen(),
+  ),
+  const _Tip(
+    icon: Icons.groups_rounded,
+    color: Color(0xFF7BE0C3),
+    jp: '同時視聴',
+    title: 'Nobar sampai 100 orang',
+    desc: 'Room nobar sekarang muat sampai 100 orang. Ajak satu clan sekalian!',
+  ),
+  const _Tip(
+    icon: Icons.wallpaper_rounded,
+    color: Color(0xFF5AA9FF),
+    jp: '壁紙',
+    title: 'Wallpaper sampai 20 MB',
+    desc: 'Batas upload wallpaper naik dari 5 MB jadi 20 MB. '
+        'Wallpaper HD resolusi tinggi sekarang bisa masuk.',
+  ),
+  const _Tip(
+    icon: Icons.card_giftcard_rounded,
+    color: Color(0xFFFF8A2A),
+    jp: 'ギフト',
+    title: 'Semua bisa gift Premium',
+    desc: 'Punya Premium dari klaim atau hadiah? Sekarang bisa dikasih juga ke teman, '
+        'di Chat Global, maupun lewat giveaway.',
+  ),
+  const _Tip(
+    icon: Icons.qr_code_2_rounded,
+    color: Color(0xFFFFC53D),
+    jp: 'チャージ',
+    title: 'Top up langsung di app',
+    desc: 'Beli Premium nggak perlu buka web lagi. '
+        'QRIS otomatis & manual muncul langsung di app.',
+  ),
+  const _Tip(
+    icon: Icons.dns_rounded,
+    color: Color(0xFF8CC3FF),
+    jp: 'サーバー',
+    title: 'Chat Global Server 2',
+    desc: 'Chat Global sekarang punya 2 server. Pindah lewat tab Global 1 / Global 2. '
+        'React, mention, gift & giveaway jalan di dua-duanya.',
   ),
 ];
 
