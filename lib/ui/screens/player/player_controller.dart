@@ -96,7 +96,8 @@ class PlayerController
     // Film MovieBox (`moviebox_<id>`): dipakai Nobar & mini player supaya
     // film bisa diputar lewat jalur yang sama dengan anime.
     if (isMbMovieId(movieId)) {
-      final epId = '$kMbEpisodePrefix${mbRawId(movieId)}';
+      // Series: movieId = judul serial, episodeId = episode yang diputar.
+      final epId = isMbEpisodeId(episodeId) ? episodeId : '$kMbEpisodePrefix${mbRawId(movieId)}';
       Future.microtask(() {
         _loadFilmInfo();
         loadEpisodeStream(epId);

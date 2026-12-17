@@ -12,8 +12,8 @@ import '../../components/shimmer.dart';
 import '../../glass/glass.dart';
 import 'moviebox_widgets.dart';
 
-/// Daftar film MovieBox (Rekomendasi / Terbaru / Rating) + cari. Hanya film;
-/// series, musik, dan upload lain tidak ditampilkan.
+/// Daftar film (LK21) & series (Nontondrama) + cari. Mode dipilih lewat
+/// pil Film / Series di header.
 class MovieBoxScreen extends ConsumerStatefulWidget {
   const MovieBoxScreen({super.key, required this.onBackClick, required this.onMovieClick});
 
@@ -26,6 +26,9 @@ class MovieBoxScreen extends ConsumerStatefulWidget {
 
 class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
   MbCategory _cat = MbCategory.populer;
+
+  /// false = Film, true = Series.
+  bool _series = false;
 
   final List<MbItem> _items = [];
   int _page = 0;
@@ -74,7 +77,9 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
       _error = null;
     });
     try {
-      final next = await _repo.getMovies(page: _page + 1, category: _cat.path);
+      final next = _series
+          ? await _repo.getSeries(page: _page + 1, category: _cat.path)
+          : await _repo.getMovies(page: _page + 1, category: _cat.path);
       if (!mounted || gen != _gen) return;
       final known = _items.map((e) => e.id).toSet();
       setState(() {
@@ -87,9 +92,17 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
       if (!mounted || gen != _gen) return;
       setState(() {
         _loading = false;
-        _error = errorMessage(e, 'Gagal memuat daftar film.');
+        _error = errorMessage(e, _series ? 'Gagal memuat daftar series.' : 'Gagal memuat daftar film.');
       });
     }
+  }
+
+  void _setMode(bool series) {
+    if (series == _series) return;
+    _series = series;
+    _cat = const MbCategory('', ''); // paksa _selectCat memuat ulang
+    _selectCat(MbCategory.populer);
+    if (_query.isNotEmpty) _runSearch(_query);
   }
 
   void _selectCat(MbCategory c) {
@@ -122,8 +135,9 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
     });
     if (q.isEmpty) return;
     try {
-      final r = await _repo.search(q);
-      if (!mounted || _query != q) return;
+      final series = _series;
+      final r = await _repo.search(q, series: series);
+      if (!mounted || _query != q || _series != series) return;
       setState(() {
         _results = r;
         _searching = false;
@@ -132,7 +146,7 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
       if (!mounted || _query != q) return;
       setState(() {
         _searching = false;
-        _searchError = errorMessage(e, 'Gagal mencari film.');
+        _searchError = errorMessage(e, _series ? 'Gagal mencari series.' : 'Gagal mencari film.');
       });
     }
   }
@@ -158,27 +172,29 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
       } else if (_searchError != null) {
         content = ErrorState(message: _searchError!, onRetry: () => _runSearch(_query));
       } else if ((_results ?? const []).isEmpty) {
-        content = const EmptyState(
-          title: 'Film Tidak Ditemukan',
-          subtitle: 'Coba kata kunci lain. Hanya film yang ditampilkan.',
-          icon: Icons.movie_outlined,
+        content = EmptyState(
+          title: _series ? 'Series Tidak Ditemukan' : 'Film Tidak Ditemukan',
+          subtitle: _series
+              ? 'Coba kata kunci lain. Hanya series yang ditampilkan.'
+              : 'Coba kata kunci lain. Hanya film yang ditampilkan.',
+          icon: _series ? Icons.live_tv_outlined : Icons.movie_outlined,
         );
       } else {
-        content = _Grid(key: ValueKey('s-$_query'), items: _results!, onClick: widget.onMovieClick);
+        content = _Grid(key: ValueKey('s-$_series-$_query'), items: _results!, onClick: widget.onMovieClick);
       }
     } else if (_items.isEmpty && _loading) {
       content = const _ShimmerGrid(key: ValueKey('load'));
     } else if (_items.isEmpty && _error != null) {
       content = ErrorState(message: _error!, onRetry: _loadMore);
     } else if (_items.isEmpty) {
-      content = const EmptyState(
-        title: 'Belum Ada Film',
+      content = EmptyState(
+        title: _series ? 'Belum Ada Series' : 'Belum Ada Film',
         subtitle: 'Konten belum tersedia saat ini.',
-        icon: Icons.movie_outlined,
+        icon: _series ? Icons.live_tv_outlined : Icons.movie_outlined,
       );
     } else {
       content = _Grid(
-        key: ValueKey('list-${_cat.path}'),
+        key: ValueKey('list-$_series-${_cat.path}'),
         items: _items,
         onClick: widget.onMovieClick,
         controller: _scroll,
@@ -241,9 +257,9 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
                           textInputAction: TextInputAction.search,
                           cursorColor: AppColors.accentViolet,
                           style: const TextStyle(color: Colors.white, fontSize: 14),
-                          decoration: const InputDecoration(
-                            hintText: 'Cari film...',
-                            hintStyle: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: _series ? 'Cari series...' : 'Cari film...',
+                            hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: EdgeInsets.symmetric(horizontal: 10),
@@ -263,7 +279,9 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
             : Row(
                 children: [
                   IconButton(onPressed: widget.onBackClick, icon: const Icon(Icons.arrow_back, color: Colors.white)),
-                  const Text('Film', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                  _modePill('Film', !_series, () => _setMode(false)),
+                  const SizedBox(width: 8),
+                  _modePill('Series', _series, () => _setMode(true)),
                   const Spacer(),
                   IconButton(
                     onPressed: () => setState(() => _searchOpen = true),
@@ -275,11 +293,34 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
     );
   }
 
+  Widget _modePill(String label, bool on, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: on ? AppColors.accentViolet : AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: on ? Colors.white : AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _tabs() {
     // Kategori dari "Lainnya" yang tidak ada di baris cepat ditaruh paling depan.
+    final quick = _series ? MbCategory.seriesQuick : MbCategory.quick;
     final cats = [
-      if (!MbCategory.quick.contains(_cat)) _cat,
-      ...MbCategory.quick,
+      if (!quick.contains(_cat)) _cat,
+      ...quick,
     ];
     return Column(
       children: [
@@ -293,6 +334,7 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
                   padding: const EdgeInsets.only(left: 16, right: 8),
                   itemCount: cats.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 20),
+                  key: ValueKey('tabs-$_series'),
                   itemBuilder: (_, i) => _tab(cats[i]),
                 ),
               ),
@@ -397,10 +439,17 @@ class _MovieBoxScreenState extends ConsumerState<MovieBoxScreen> {
                   decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
                 ),
               ),
-              section('Urutan', const [MbCategory.populer, MbCategory.latest, MbCategory('quality/bluray', 'Bluray')]),
-              section('Genre', MbCategory.genres),
-              section('Negara', MbCategory.countries),
-              section('Tahun', MbCategory.years),
+              if (_series) ...[
+                section('Urutan', MbCategory.seriesSorts),
+                section('Genre', MbCategory.seriesGenres),
+                section('Negara', MbCategory.seriesCountries),
+                section('Tahun', MbCategory.seriesYears),
+              ] else ...[
+                section('Urutan', const [MbCategory.populer, MbCategory.latest, MbCategory('quality/bluray', 'Bluray')]),
+                section('Genre', MbCategory.genres),
+                section('Negara', MbCategory.countries),
+                section('Tahun', MbCategory.years),
+              ],
             ],
           ),
         );

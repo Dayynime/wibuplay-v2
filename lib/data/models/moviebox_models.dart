@@ -22,6 +22,31 @@ String? _s(Object? v) {
   return (t.isEmpty || t == 'None' || t == 'null') ? null : t;
 }
 
+/// Prefix id mentah untuk SERIES (situs Nontondrama). Slug LK21 hanya
+/// [a-z0-9-], jadi `tv_` tidak mungkin bentrok dengan slug film.
+///   judul serial : `tv_go-go-squid-2019`
+///   episode      : `tv_go-go-squid-season-1-episode-1-2019`
+const String kMbSeriesPrefix = 'tv_';
+
+final RegExp _epSlugRe = RegExp(r'-season-(\d+)-episode-(\d+)');
+
+bool isMbSeriesId(String rawId) => rawId.startsWith(kMbSeriesPrefix);
+
+/// Slug tanpa prefix `tv_`.
+String mbSeriesSlug(String rawId) =>
+    isMbSeriesId(rawId) ? rawId.substring(kMbSeriesPrefix.length) : rawId;
+
+/// true = id episode serial (bukan halaman judul serial).
+bool isMbSeriesEpisodeId(String rawId) => isMbSeriesId(rawId) && _epSlugRe.hasMatch(rawId);
+
+/// true = id judul serial (harus dipetakan ke episode dulu sebelum diputar).
+bool isMbSeriesShowId(String rawId) => isMbSeriesId(rawId) && !_epSlugRe.hasMatch(rawId);
+
+/// Id judul serial dari id episode
+/// (`tv_x-season-1-episode-2-2019` -> `tv_x-2019`). Id lain dikembalikan apa adanya.
+String mbSeriesShowIdOf(String rawId) =>
+    isMbSeriesEpisodeId(rawId) ? rawId.replaceFirst(_epSlugRe, '') : rawId;
+
 int? _i(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
 double? _d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
@@ -43,10 +68,11 @@ class MbItem {
   final String? rating;
   final String? year;
 
-  /// 1 = film. null = tidak diketahui (daftar /movies memang khusus film).
+  /// 1 = film, 2 = series. null = tidak diketahui (dianggap film).
   final int? subjectType;
 
   bool get isMovie => subjectType == null || subjectType == 1;
+  bool get isSeries => subjectType == 2;
 
   factory MbItem.fromJson(Map<String, dynamic> j) {
     final release = _s(j['release_date']);
@@ -71,6 +97,17 @@ class MbDub {
       MbDub(id: _s(j['subject_id']) ?? '', name: _s(j['lang_name']) ?? _s(j['language']));
 }
 
+/// Satu episode serial.
+class MbEpisode {
+  const MbEpisode({required this.id, required this.season, required this.episode, this.title});
+
+  /// Id mentah episode (`tv_<slug-episode>`).
+  final String id;
+  final int season;
+  final int episode;
+  final String? title;
+}
+
 /// Detail film (/detail/{id}).
 class MbDetail {
   const MbDetail({
@@ -86,6 +123,10 @@ class MbDetail {
     this.detailPath,
     this.subjectType,
     this.dubs = const [],
+    this.showId,
+    this.seasonNo,
+    this.episodeNo,
+    this.episodes = const [],
   });
 
   final String id;
@@ -102,6 +143,23 @@ class MbDetail {
   final String? detailPath;
   final int? subjectType;
   final List<MbDub> dubs;
+
+  // ---- khusus series ----
+  /// Id judul serial (`tv_<slug>`). null = film.
+  final String? showId;
+
+  /// Season & episode yang sedang dibuka (null kalau halaman judul serial).
+  final int? seasonNo;
+  final int? episodeNo;
+
+  /// Semua episode, urut season lalu episode.
+  final List<MbEpisode> episodes;
+
+  bool get isSeries => subjectType == 2;
+
+  /// Mis. "S1 • Eps 3" (kosong untuk film).
+  String? get episodeLabel =>
+      (seasonNo == null || episodeNo == null) ? null : 'S$seasonNo • Eps $episodeNo';
 
   String? get year => (releaseDate != null && releaseDate!.length >= 4) ? releaseDate!.substring(0, 4) : null;
 

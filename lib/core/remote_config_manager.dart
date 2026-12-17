@@ -96,6 +96,10 @@ class RemoteConfigManager {
   // Contoh nilai: https://tv12.lk21official.cc  (domainnya sering pindah).
   static const String _keyLk21BaseUrl = 'lk21_base_url';
 
+  // OPSIONAL: base URL situs serial LK21 (Nontondrama), mis. https://tv1.nontondrama.vip.
+  // Kosong = dicari otomatis dari halaman pengalihan LK21 (/nontondrama).
+  static const String _keyNontondramaBaseUrl = 'nontondrama_base_url';
+
   // Base URL situs Westmanga (komik Dayynime-v2), dipanggil LANGSUNG dari app.
   // Contoh nilai: https://v1.westmanga.my  (domainnya sering pindah).
   static const String _keyWestmangaBaseUrl = 'westmanga_base_url';
@@ -197,6 +201,18 @@ class RemoteConfigManager {
     final rc = _instance;
     if (rc == null) return null;
     var v = rc.getString(_keyLk21BaseUrl).trim();
+    while (v.endsWith('/')) {
+      v = v.substring(0, v.length - 1);
+    }
+    return v.isEmpty ? null : v;
+  }
+
+  /// Base URL situs serial (tanpa "/" akhir) dari Remote Config
+  /// `nontondrama_base_url`. null = cari otomatis.
+  static String? get nontondramaBaseUrl {
+    final rc = _instance;
+    if (rc == null) return null;
+    var v = rc.getString(_keyNontondramaBaseUrl).trim();
     while (v.endsWith('/')) {
       v = v.substring(0, v.length - 1);
     }

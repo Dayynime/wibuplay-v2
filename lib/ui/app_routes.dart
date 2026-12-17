@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/entities.dart' show FavoriteEntity;
-import '../data/models/moviebox_models.dart' show mbRawId;
-import '../providers.dart' show episodeDownloadManagerProvider;
+import '../core/error_message.dart';
+import '../data/models/moviebox_models.dart'
+    show isMbEpisodeId, isMbSeriesShowId, kMbMovieIdPrefix, mbRawId;
+import '../data/repository/moviebox_repository.dart' show movieBoxRepositoryProvider;
+import '../providers.dart' show episodeDownloadManagerProvider, localStoreProvider;
 import 'components/poster_holder.dart';
 import 'screens/comic/comic_detail_screen.dart';
 import 'screens/comic/comic_reader_controller.dart' show ComicReaderArgs;
@@ -224,6 +229,11 @@ void openDonghuaDetail(BuildContext context, String slug) =>
 /// menumpuk), sama seperti ganti episode donghua. Tanpa gate Premium (sama
 /// dengan player anime): yang dikunci hanya kualitas > 480p & download.
 void _pushMovieBoxPlayer(NavigatorState nav, String movieId, {bool replace = false}) {
+  // Judul serial (`tv_<slug>`): petakan dulu ke episode (terakhir ditonton / pertama).
+  if (isMbSeriesShowId(movieId)) {
+    unawaited(_openSeries(nav, movieId, replace: replace));
+    return;
+  }
   final route = fadeRoute<void>(
     MovieBoxPlayerScreen(
       movieId: movieId,
@@ -236,6 +246,38 @@ void _pushMovieBoxPlayer(NavigatorState nav, String movieId, {bool replace = fal
     nav.pushReplacement(route);
   } else {
     nav.push(route);
+  }
+}
+
+/// Buka judul serial: lanjut episode terakhir di riwayat, kalau belum pernah
+/// ditonton -> episode pertama (daftar episode diambil dari situs).
+Future<void> _openSeries(NavigatorState nav, String showId, {bool replace = false}) async {
+  final container = ProviderScope.containerOf(nav.context, listen: false);
+  final last = container.read(localStoreProvider).latestHistoryForMovie('$kMbMovieIdPrefix$showId');
+  if (last != null && isMbEpisodeId(last.episodeId)) {
+    _pushMovieBoxPlayer(nav, mbRawId(last.episodeId), replace: replace);
+    return;
+  }
+  var dialogOpen = true;
+  unawaited(showDialog<void>(
+    context: nav.context,
+    barrierDismissible: false,
+    builder: (_) => const Center(child: CircularProgressIndicator()),
+  ).whenComplete(() => dialogOpen = false));
+  String? epId;
+  String? error;
+  try {
+    final eps = await container.read(movieBoxRepositoryProvider).getSeriesEpisodes(showId);
+    epId = eps.first.id;
+  } catch (e) {
+    error = errorMessage(e, 'Gagal memuat episode series.');
+  }
+  if (dialogOpen && nav.mounted) nav.pop();
+  if (!nav.mounted) return;
+  if (epId != null) {
+    _pushMovieBoxPlayer(nav, epId, replace: replace);
+  } else {
+    ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(SnackBar(content: Text(error ?? 'Gagal memuat series')));
   }
 }
 

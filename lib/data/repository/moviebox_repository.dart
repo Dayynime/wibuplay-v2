@@ -138,6 +138,51 @@ class MbCategory {
     for (var y = 2026; y >= 1920; y--) MbCategory('year/$y', '$y'),
   ];
 
+  // ---- SERIES (situs Nontondrama). Path sama polanya: {path}/page/{n}.
+  static const seriesOngoing = MbCategory('series/ongoing', 'Ongoing');
+  static const seriesComplete = MbCategory('series/complete', 'Tamat');
+
+  /// Pilihan cepat di baris atas mode Series.
+  static const seriesQuick = <MbCategory>[
+    populer,
+    latest,
+    seriesOngoing,
+    seriesComplete,
+    MbCategory('series/asian', 'Asia'),
+    MbCategory('series/west', 'Barat'),
+    MbCategory('country/south-korea', 'Korea'),
+    MbCategory('country/china', 'Cina'),
+    MbCategory('country/japan', 'Jepang'),
+    MbCategory('country/thailand', 'Thailand'),
+    MbCategory('genre/drama', 'Drama'),
+    MbCategory('genre/romance', 'Romance'),
+    MbCategory('genre/action', 'Action'),
+    MbCategory('year/2026', '2026'),
+    MbCategory('year/2025', '2025'),
+  ];
+
+  static const seriesSorts = <MbCategory>[populer, latest, seriesOngoing, seriesComplete];
+
+  // Slug sesuai menu situs serial (sampel dari halaman /latest Nontondrama).
+  static const _seriesGenreSlugs = {
+    'action', 'adventure', 'animation', 'biography', 'comedy', 'crime', 'documentary', 'drama', //
+    'family', 'fantasy', 'history', 'horror', 'musical', 'mystery', 'romance', 'sci-fi', 'sport', //
+    'thriller', 'war', 'western',
+  };
+  static const _seriesCountrySlugs = {
+    'australia', 'canada', 'china', 'france', 'germany', 'hong-kong', 'india', 'italy', 'japan', //
+    'malaysia', 'mexico', 'philippines', 'romania', 'russia', 'south-korea', 'taiwan', 'thailand', //
+    'uk', 'usa',
+  };
+
+  static final seriesGenres =
+      genres.where((c) => _seriesGenreSlugs.contains(c.path.split('/').last)).toList();
+  static final seriesCountries =
+      countries.where((c) => _seriesCountrySlugs.contains(c.path.split('/').last)).toList();
+  static final seriesYears = <MbCategory>[
+    for (var y = 2026; y >= 2007; y--) MbCategory('year/$y', '$y'),
+  ];
+
   @override
   bool operator ==(Object other) => other is MbCategory && other.path == path;
 
@@ -158,6 +203,14 @@ class MbCategory {
 ///              -> POST {host}/api.php host=p2p&id=     -> embedUrl {embed}/{slug}
 ///              -> GET  {embed-origin}/verify/{slug}     -> fileUrl (m3u8)
 /// Subtitle LK21 sudah menempel di video (hardsub) -> tidak ada caption terpisah.
+///
+/// SERIES ada di situs terpisah (Nontondrama, mis. https://tv1.nontondrama.vip).
+/// Domain: Remote Config `nontondrama_base_url`, atau dicari otomatis dari
+/// halaman pengalihan {lk21}/nontondrama (daftar domain di script-nya).
+///   daftar   : {series}/{populer|latest|series/ongoing|genre/x|...}/page/{n}   (<article>, sama)
+///   judul    : {series}/{slug}            -> <script id="season-data"> (JSON season -> episode)
+///   episode  : {series}/{slug-season-N-episode-N-tahun}  -> iframe3/p2p (jalur video sama dengan film)
+/// Id series diberi prefix `tv_` (lihat kMbSeriesPrefix).
 class MovieBoxRepository {
   MovieBoxRepository(this._subDio)
       : _dio = Dio(
@@ -193,14 +246,67 @@ class MovieBoxRepository {
     return b;
   }
 
+  String? _seriesBaseCache;
+  Future<String>? _seriesBaseLoading;
+
+  /// Base URL situs serial (tanpa "/" akhir).
+  Future<String> _seriesBase() {
+    final rc = RemoteConfigManager.nontondramaBaseUrl;
+    if (rc != null) return Future.value(rc);
+    final c = _seriesBaseCache;
+    if (c != null) return Future.value(c);
+    return _seriesBaseLoading ??= _findSeriesBase().whenComplete(() => _seriesBaseLoading = null);
+  }
+
+  /// Cari domain serial yang hidup: ambil daftar domain dari halaman
+  /// pengalihan LK21, lalu buka satu per satu (redirect diikuti -> domain akhir).
+  Future<String> _findSeriesBase() async {
+    final hosts = <String>[];
+    try {
+      final res = await _dio.get<dynamic>('$_base/nontondrama?page=latest',
+          options: Options(headers: {'Referer': '$_base/'}));
+      final html = _str(res.data);
+      final list = RegExp(r"const\s+domains\s*=\s*\[([^\]]*)\]").firstMatch(html)?.group(1) ?? '';
+      hosts.addAll(RegExp(r"'([a-z0-9.-]+)'").allMatches(list).map((m) => m.group(1)!));
+      // for (let i = tvStart; i <= tvMax; i++) domains.push('tv' + i + '.domain');
+      final start = int.tryParse(RegExp(r'tvStart\s*=\s*(\d+)').firstMatch(html)?.group(1) ?? '');
+      final max = int.tryParse(RegExp(r'tvMax\s*=\s*(\d+)').firstMatch(html)?.group(1) ?? '');
+      final tvHost = RegExp(r"domains\.push\('tv'\s*\+\s*i\s*\+\s*'\.([a-z0-9.-]+)'\)").firstMatch(html)?.group(1);
+      if (start != null && max != null && tvHost != null && max - start < 20) {
+        for (var i = start; i <= max; i++) {
+          hosts.add('tv$i.$tvHost');
+        }
+      }
+      final fb = RegExp(r"fallbackDomain\s*=\s*'([a-z0-9.-]+)'").firstMatch(html)?.group(1);
+      if (fb != null) hosts.add(fb);
+      final open = RegExp(r'id="openNow"[^>]+href="https?://([a-z0-9.-]+)/').firstMatch(html)?.group(1);
+      if (open != null) hosts.insert(0, open);
+    } catch (_) {}
+    if (hosts.isEmpty) hosts.addAll(const ['dramamu.lk21.de', 'vip.lk21online.de']);
+
+    for (final h in {...hosts}) {
+      try {
+        final res = await _dio.get<dynamic>('https://$h/latest');
+        final code = res.statusCode ?? 0;
+        final body = _str(res.data);
+        if (code != 200 || _isChallenge(code, body) || !body.contains('<article')) continue;
+        final u = res.realUri;
+        final base = '${u.scheme}://${u.host}';
+        _rememberUrls(body);
+        return _seriesBaseCache = base;
+      } catch (_) {}
+    }
+    throw Exception('Server series sedang tidak bisa diakses, coba lagi nanti');
+  }
+
   static String _str(Object? data) => data is String ? data : (data == null ? '' : '$data');
 
   static bool _isChallenge(int code, String body) =>
       code == 403 && (body.contains('Just a moment') || body.contains('challenge'));
 
   /// GET halaman LK21. Mengembalikan (html, alamat akhir).
-  Future<(String, Uri)> _page(String url) async {
-    final res = await _dio.get<dynamic>(url, options: Options(headers: {'Referer': '$_base/'}));
+  Future<(String, Uri)> _page(String url, {String? referer}) async {
+    final res = await _dio.get<dynamic>(url, options: Options(headers: {'Referer': '${referer ?? _base}/'}));
     final code = res.statusCode ?? 0;
     final body = _str(res.data);
     if (_isChallenge(code, body)) {
@@ -237,7 +343,7 @@ class MovieBoxRepository {
 
   // ------------------------------------------------------------- daftar
 
-  List<MbItem> _parseCards(String html) {
+  List<MbItem> _parseCards(String html, {bool series = false}) {
     final out = <MbItem>[];
     final seen = <String>{};
     for (final m in RegExp(r'<article\b[^>]*>(.*?)</article>', dotAll: true).allMatches(html)) {
@@ -251,12 +357,12 @@ class MovieBoxRepository {
       final rating = RegExp(r'itemprop="ratingValue">([^<]+)<').firstMatch(a)?.group(1)?.trim();
       final year = RegExp(r'class="year"[^>]*>(\d{4})<').firstMatch(a)?.group(1) ?? _yearOf(slug);
       out.add(MbItem(
-        id: slug,
+        id: series ? '$kMbSeriesPrefix$slug' : slug,
         title: title == null ? slug : _stripTags(title),
         cover: img,
         rating: (rating == null || rating.isEmpty || rating == '0') ? null : rating,
         year: year,
-        subjectType: 1,
+        subjectType: series ? 2 : 1,
       ));
     }
     return out;
@@ -270,9 +376,25 @@ class MovieBoxRepository {
     return _parseCards(html);
   }
 
+  /// Daftar series (situs Nontondrama). [category] mis. 'populer', 'series/ongoing'.
+  Future<List<MbItem>> getSeries({int page = 1, String category = 'populer'}) async {
+    final base = await _seriesBase();
+    final path = page <= 1 ? '/$category' : '/$category/page/$page';
+    final (html, _) = await _page('$base$path', referer: base);
+    return _parseCards(html, series: true);
+  }
+
+  /// Semua episode sebuah judul serial ([showId] = `tv_<slug>`).
+  Future<List<MbEpisode>> getSeriesEpisodes(String showId) async {
+    final d = await getDetail(showId);
+    if (d.episodes.isEmpty) throw Exception('Episode series ini belum tersedia');
+    return d.episodes;
+  }
+
   // ------------------------------------------------------------- cari
 
-  Future<List<MbItem>> search(String query) async {
+  /// [series] true = hanya series, false = hanya film.
+  Future<List<MbItem>> search(String query, {bool series = false}) async {
     final q = query.trim();
     if (q.isEmpty) return const [];
     if (_searchUrl == null) await _page('$_base/latest'); // ambil data-search_url
@@ -306,18 +428,21 @@ class MovieBoxRepository {
       if (list is! List) continue;
       for (final e in list) {
         if (e is! Map) continue;
-        if ('${e['type'] ?? 'movie'}' != 'movie') continue; // film saja
+        final isSeries = '${e['type'] ?? 'movie'}' == 'series';
+        if (isSeries != series) continue;
         final slug = '${e['slug'] ?? ''}'.trim();
         if (slug.isEmpty || !seen.add(slug)) continue;
         final poster = '${e['poster'] ?? ''}'.trim();
         final rating = '${e['rating'] ?? ''}'.trim();
         out.add(MbItem(
-          id: slug,
-          title: _unescape('${e['title'] ?? slug}').replaceAll(RegExp(r'\s*\(\d{4}\)\s*$'), ''),
+          id: isSeries ? '$kMbSeriesPrefix$slug' : slug,
+          title: _unescape('${e['title'] ?? slug}')
+              .replaceAll(RegExp(r'\s*-\s*Series\s*$', caseSensitive: false), '')
+              .replaceAll(RegExp(r'\s*\(\d{4}\)\s*$'), ''),
           cover: poster.isEmpty ? null : (poster.startsWith('http') ? poster : '$thumb$poster'),
           rating: (rating.isEmpty || rating == '0') ? null : rating,
           year: '${e['year'] ?? ''}'.trim().isEmpty ? _yearOf(slug) : '${e['year']}',
-          subjectType: 1,
+          subjectType: isSeries ? 2 : 1,
         ));
       }
     }
@@ -331,6 +456,13 @@ class MovieBoxRepository {
   Future<String> _detailPage(String slug) async {
     final cached = _detailHtml[slug];
     if (cached != null) return cached;
+    if (isMbSeriesId(slug)) {
+      final sb = await _seriesBase();
+      final (html, _) = await _page('$sb/${Uri.encodeComponent(mbSeriesSlug(slug))}', referer: sb);
+      if (_detailHtml.length > 20) _detailHtml.remove(_detailHtml.keys.first);
+      _detailHtml[slug] = html;
+      return html;
+    }
     final base = Uri.parse(_base);
     final (html, finalUri) = await _page('$_base/${Uri.encodeComponent(slug)}');
     if (finalUri.host.isNotEmpty && finalUri.host != base.host) {
@@ -379,7 +511,111 @@ class MovieBoxRepository {
     return [if (h > 0) '${h}h', if (mi > 0) '${mi}m'].join(' ');
   }
 
+  static Map<String, dynamic>? _jsonScript(String html, String id) {
+    final m = RegExp('<script[^>]+id="${RegExp.escape(id)}"[^>]*>(.*?)</script>', dotAll: true).firstMatch(html);
+    if (m == null) return null;
+    try {
+      final j = jsonDecode(m.group(1)!.trim());
+      return j is Map ? Map<String, dynamic>.from(j) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Node ld+json bertipe [type] (TVSeries / TVEpisode).
+  static Map<String, dynamic>? _ldOf(String html, String type) {
+    for (final m in RegExp(r'<script type="application/ld\+json">(.*?)</script>', dotAll: true)
+        .allMatches(html)) {
+      try {
+        final j = jsonDecode(m.group(1)!.trim());
+        if (j is Map && '${j['@type']}' == type) return Map<String, dynamic>.from(j);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+  /// Detail judul serial ATAU episode (halaman episode juga memuat daftar episode).
+  Future<MbDetail> _seriesDetail(String id) async {
+    final html = await _detailPage(id);
+    final info = _jsonScript(html, 'watch-history-data') ?? const <String, dynamic>{};
+    final seasons = _jsonScript(html, 'season-data') ?? const <String, dynamic>{};
+    final ep = _ldOf(html, 'TVEpisode');
+    final show = _ldOf(html, 'TVSeries');
+    final ld = ep ?? show;
+
+    final episodes = <MbEpisode>[];
+    final seen = <String>{};
+    seasons.forEach((k, v) {
+      if (v is! List) return;
+      for (final e in v) {
+        if (e is! Map) continue;
+        final slug = '${e['slug'] ?? ''}'.trim();
+        if (slug.isEmpty || !seen.add(slug)) continue;
+        episodes.add(MbEpisode(
+          id: '$kMbSeriesPrefix$slug',
+          season: _int(e['s']) ?? int.tryParse(k) ?? 1,
+          episode: _int(e['episode_no']) ?? episodes.length + 1,
+          title: e['title'] == null ? null : _unescape('${e['title']}'),
+        ));
+      }
+    });
+    episodes.sort((a, b) => a.season != b.season ? a.season.compareTo(b.season) : a.episode.compareTo(b.episode));
+
+    final showSlug = '${info['slug'] ?? ''}'.trim();
+    final showId = showSlug.isNotEmpty ? '$kMbSeriesPrefix$showSlug' : mbSeriesShowIdOf(id);
+
+    var title = '${info['title'] ?? ''}'.trim();
+    if (title.isEmpty) {
+      final part = ep?['partOfSeries'];
+      title = (part is Map ? '${part['name'] ?? ''}' : '${show?['name'] ?? ''}')
+          .replaceFirst(RegExp(r'^(Lk21\s+)?Nonton\s+', caseSensitive: false), '')
+          .replaceFirst(RegExp(r'\s+Series\s+Sub Indo.*$', caseSensitive: false), '')
+          .replaceFirst(RegExp(r'\s*\(\d{4}\)\s*$'), '')
+          .trim();
+    }
+    title = _unescape(title);
+
+    // Sinopsis asli ada di div.synopsis; deskripsi ld+json cuma kalimat SEO.
+    final syn = RegExp(r'<div class="synopsis[^"]*"[^>]*>(.*?)</div>', dotAll: true).firstMatch(html)?.group(1);
+    final synText = syn == null ? '' : _stripTags(syn);
+    final desc = synText.length > 30 ? synText : (_meta(html, 'og:description') ?? ld?['description']?.toString());
+
+    final img = ld?['image'];
+    final cover = '${info['poster'] ?? ''}'.trim().isNotEmpty
+        ? '${info['poster']}'.trim()
+        : ((img is String ? img : (img is Map ? img['url']?.toString() : null)) ?? _meta(html, 'og:image'));
+
+    final rating = '${info['rating'] ?? ''}'.trim();
+    final g = ld?['genre'];
+    final genre = g is List ? g.join(', ') : g?.toString();
+    final year = '${info['year'] ?? ''}'.trim();
+
+    final isEp = isMbSeriesEpisodeId(id);
+    final epNo = isEp ? (_int(info['current_eps']) ?? _int(ep?['episodeNumber'])) : null;
+    final sNo = isEp ? (_int(info['current_season']) ?? _int(ep?['seasonNumber'])) : null;
+    final total = _int(info['total_eps']);
+
+    return MbDetail(
+      id: id,
+      title: title.isEmpty ? mbSeriesSlug(showId) : title,
+      description: desc == null ? null : _unescape(desc),
+      releaseDate: year.isNotEmpty ? year : _yearOf(mbSeriesSlug(showId)),
+      duration: total != null && total > 0 ? '$total Episode' : null,
+      rating: (rating.isEmpty || rating == '0') ? null : rating,
+      genre: (genre == null || genre.isEmpty) ? null : genre,
+      cover: cover,
+      subjectType: 2,
+      showId: showId,
+      seasonNo: sNo,
+      episodeNo: epNo,
+      episodes: episodes,
+    );
+  }
+
   Future<MbDetail> getDetail(String id) async {
+    if (isMbSeriesId(id)) return _seriesDetail(id);
     final html = await _detailPage(id);
     final ld = _ldMovie(html);
 
@@ -434,10 +670,14 @@ class MovieBoxRepository {
   // ------------------------------------------------------------- video
 
   /// Link m3u8 lewat server "p2p" (hydrax terenkripsi, cast belum didukung).
+  /// Untuk series, [id] harus id EPISODE (halaman judul serial tidak punya video).
   Future<List<MbStream>> getStreams(String id, {String? detailPath}) async {
+    if (isMbSeriesShowId(id)) throw Exception('Pilih episode dulu');
     final html = await _detailPage(id);
     final m = RegExp(r'(https?://[^"/\s]+)/iframe3/p2p/([A-Za-z0-9_-]+)').firstMatch(html);
-    if (m == null) throw Exception('Film ini belum bisa diputar di Zenime');
+    if (m == null) {
+      throw Exception(isMbSeriesId(id) ? 'Episode ini belum bisa diputar' : 'Film ini belum bisa diputar di Zenime');
+    }
     final nodeOrigin = m.group(1)!;
     final nodeId = m.group(2)!;
 

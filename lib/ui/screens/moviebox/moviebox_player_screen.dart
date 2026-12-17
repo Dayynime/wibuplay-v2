@@ -57,6 +57,11 @@ final mbRecommendedProvider = FutureProvider.autoDispose<List<MbItem>>(
   (ref) => ref.watch(movieBoxRepositoryProvider).getMovies(page: 1),
 );
 
+/// "Mungkin Kamu Suka" untuk series: daftar Populer situs serial.
+final mbRecommendedSeriesProvider = FutureProvider.autoDispose<List<MbItem>>(
+  (ref) => ref.watch(movieBoxRepositoryProvider).getSeries(page: 1),
+);
+
 final mbCaptionsProvider = FutureProvider.autoDispose.family<List<MbCaption>, String>(
   (ref, id) => ref.watch(movieBoxRepositoryProvider).getCaptions(id),
 );
@@ -147,7 +152,11 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
   final Set<String> _cuesFailed = {};
 
   String get _dlKey => '$kMovieBoxPrefix${widget.movieId}';
-  String get _movieKey => '$kMbMovieIdPrefix${widget.movieId}';
+  /// Series: semua episode memakai movieId judul serialnya (riwayat, favorit,
+  /// download, nobar dikelompokkan per judul); episodeId tetap per episode.
+  String get _movieKey => '$kMbMovieIdPrefix${mbSeriesShowIdOf(widget.movieId)}';
+
+  bool get _isSeries => isMbSeriesId(widget.movieId);
 
   /// Link yang diambil alih dari mini player: tetap diputar sampai user
   /// memilih kualitas lain (link baru dari server bisa beda tanda tangan).
@@ -161,6 +170,13 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
   late final AnimeRepository _repo;
   int _tickCount = 0;
   String _histTitle = 'Film';
+
+  /// Label episode untuk riwayat / download / mini player ("Film" untuk film).
+  String _epLabel = 'Film';
+  String _epIndex = '1';
+
+  /// Season yang sedang ditampilkan di daftar episode (null = season episode ini).
+  int? _season;
   String _histPoster = '';
   bool _histReady = false;
   final GlobalKey _commentsKey = GlobalKey();
@@ -211,7 +227,7 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
           movieId: _movieKey,
           episodeId: _dlKey,
           title: _histTitle,
-          episodeLabel: 'Film',
+          episodeLabel: _epLabel,
           posterUrl: _histPoster,
           link: link,
           speed: _speed,
@@ -786,7 +802,7 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
   Future<void> _share(String? title) async {
     await PipController.setCanEnter(false);
     try {
-      await Share.share('Nonton film "${title ?? 'ini'}" di Zenime!');
+      await Share.share('Nonton ${_isSeries ? 'series' : 'film'} "${title ?? 'ini'}" di Zenime!');
     } finally {
       PipController.setCanEnter(_pb.value.isPlaying);
     }
@@ -801,12 +817,12 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     final dur = vc.value.duration.inMilliseconds;
     if (dur <= 0) return;
     unawaited(_repo.saveWatchProgress(
-      movieId: 'moviebox_${widget.movieId}',
+      movieId: _movieKey,
       movieTitle: _histTitle,
       moviePoster: _histPoster,
       episodeId: _dlKey,
-      episodeIndex: '1',
-      episodeTitle: 'Film',
+      episodeIndex: _epIndex,
+      episodeTitle: _epLabel,
       playbackPositionMs: vc.value.position.inMilliseconds,
       durationMs: dur,
     ));
@@ -853,11 +869,11 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
 
     final err = await manager.startDownload(
       episodeId: _dlKey,
-      animeId: 'moviebox_${widget.movieId}',
+      animeId: _movieKey,
       animeTitle: title ?? 'Film',
       posterUrl: poster,
-      episodeTitle: 'Film',
-      episodeIndex: '1',
+      episodeTitle: _epLabel,
+      episodeIndex: _epIndex,
       quality: picked.quality,
       videoUrl: picked.url,
       headers: picked.headers,
@@ -972,7 +988,14 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     }
 
     final title = detail?.title ?? dlEntry?.animeTitle;
-    _histTitle = title ?? 'Film';
+    _histTitle = title ?? (_isSeries ? 'Series' : 'Film');
+    if (detail?.episodeNo != null) {
+      _epIndex = '${detail!.episodeNo}';
+      _epLabel = detail!.episodeLabel ?? 'Episode ${detail!.episodeNo}';
+    } else if (_isSeries && dlEntry != null) {
+      _epIndex = dlEntry.episodeIndex ?? _epIndex;
+      _epLabel = dlEntry.episodeTitle ?? _epLabel;
+    }
     _histPoster = detail?.cover ?? dlEntry?.posterUrl ?? '';
     _histReady = detail != null || dlEntry != null;
 
@@ -1259,6 +1282,95 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     );
   }
 
+  // ---------------------------------------------------------- episode series
+
+  List<Widget> _episodeSlivers(MbDetail d) {
+    final seasons = <int>{for (final e in d.episodes) e.season}.toList()..sort();
+    final season = _season ?? d.seasonNo ?? seasons.first;
+    final list = d.episodes.where((e) => e.season == season).toList();
+    final idx = d.episodes.indexWhere((e) => e.id == widget.movieId);
+    final next = (idx >= 0 && idx + 1 < d.episodes.length) ? d.episodes[idx + 1] : null;
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              const Expanded(child: SectionHeader(title: 'Episode', eyebrow: 'エピソード')),
+              if (next != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: TextButton.icon(
+                    onPressed: () => widget.onMovieChange(next.id),
+                    icon: const Icon(Icons.skip_next_rounded, size: 18, color: AppColors.accentViolet),
+                    label: Text(
+                      'S${next.season} Eps ${next.episode}',
+                      style: const TextStyle(color: AppColors.accentViolet, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      if (seasons.length > 1)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 52,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              itemCount: seasons.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => MbActionChip(
+                icon: Icons.video_library_outlined,
+                label: 'Season ${seasons[i]}',
+                highlight: seasons[i] == season,
+                onTap: () => setState(() => _season = seasons[i]),
+              ),
+            ),
+          ),
+        ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 64,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.35,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (_, i) {
+              final e = list[i];
+              final active = e.id == widget.movieId;
+              final watched = !active && ref.read(repositoryProvider).historyForEpisode('$kMovieBoxPrefix${e.id}') != null;
+              return Material(
+                color: active ? AppColors.accentViolet : AppColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: active ? null : () => widget.onMovieChange(e.id),
+                  child: Center(
+                    child: Text(
+                      '${e.episode}',
+                      style: TextStyle(
+                        color: active ? Colors.white : (watched ? AppColors.textSecondary : AppColors.textWhite),
+                        fontSize: 14,
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+            childCount: list.length,
+          ),
+        ),
+      ),
+    ];
+  }
+
   // ------------------------------------------------- bagian bawah (portrait)
 
   Widget _details({
@@ -1283,8 +1395,9 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
       if (detail?.duration != null) detail!.duration!,
       if (detail?.country != null) detail!.country!,
     ].join(' • ');
-    final recommended = (ref.watch(mbRecommendedProvider).valueOrNull ?? const <MbItem>[])
-        .where((m) => m.id != widget.movieId)
+    final recommended = (ref.watch(_isSeries ? mbRecommendedSeriesProvider : mbRecommendedProvider).valueOrNull ??
+            const <MbItem>[])
+        .where((m) => m.id != widget.movieId && m.id != detail?.showId)
         .take(12)
         .toList();
     const muted = AppColors.textSecondary;
@@ -1319,7 +1432,7 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        title ?? (detailAsync.hasError ? 'Film' : 'Memuat...'),
+                        title ?? (detailAsync.hasError ? (_isSeries ? 'Series' : 'Film') : 'Memuat...'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1330,6 +1443,17 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
                           height: 1.2,
                         ),
                       ),
+                      if (detail?.episodeLabel != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Season ${detail!.seasonNo} • Episode ${detail!.episodeNo}',
+                          style: const TextStyle(
+                            color: AppColors.accentViolet,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                       if ((detail?.genre ?? '').isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -1476,6 +1600,10 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
             ),
           ),
         ),
+
+        // 4b. Daftar episode (series). Ganti episode MENGGANTI layar, sama
+        // seperti ganti dub, jadi riwayat/download/nobar tetap per episode.
+        if ((detail?.episodes ?? const <MbEpisode>[]).isNotEmpty) ..._episodeSlivers(detail!),
 
         // 5. Pilihan audio / dub (mengganti layar ke film versi itu)
         if (dubs.length > 1)
