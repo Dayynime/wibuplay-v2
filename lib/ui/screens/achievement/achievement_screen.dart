@@ -117,7 +117,7 @@ class AchievementScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('WIBUPLAY // PROGRES', style: _orb(11, color: _cyan, ls: 3)),
+          Text('ZENIME // PROGRES', style: _orb(11, color: _cyan, ls: 3)),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
