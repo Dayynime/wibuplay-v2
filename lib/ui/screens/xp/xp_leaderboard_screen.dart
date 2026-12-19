@@ -5,12 +5,11 @@ import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../components/role_badges.dart';
 import '../profile/public_profile_screen.dart';
-import '../../glass/glass.dart';
 import '../../components/clan_tag_badge.dart';
 import '../../components/user_level_badge.dart';
 import '../../components/rank_emblem.dart';
 import '../../redesign/podium_kit.dart';
-import '../../redesign/z_kit.dart';
+import '../../redesign/podium_v2.dart';
 import '../affinity/affinity_leaderboard_tab.dart';
 
 /// Leaderboard XP (redesain): tiga kartu podium tinggi bergradien (perak,
@@ -32,37 +31,30 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GlassScaffold(
-      backgroundColor: AppColors.backgroundDark,
-      appBar: GlassAppBar(
-        backgroundColor: AppColors.backgroundDark,
-        foregroundColor: AppColors.textWhite,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Leaderboard', style: ZFont.display(size: 18)),
-            Text(
-              _tab == 0 ? 'XP bulan ini · reset tiap tanggal 1' : 'Pasangan dengan poin afinitas tertinggi',
-              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-            child: ZPanelSegment(
-              labels: const ['XP', 'Afinitas'],
-              index: _tab,
-              onChanged: (i) => setState(() => _tab = i),
-            ),
+    return Scaffold(
+      backgroundColor: const Color(0xFF0D111B),
+      body: LbBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              LbHeader(
+                title: _tab == 0 ? 'Top XP' : 'Afinitas',
+                subtitle: _tab == 0 ? 'XP nonton bulan ini · reset tiap tanggal 1' : 'Pasangan dengan poin afinitas tertinggi',
+                chip: _tab == 0 ? 'Bulan Ini' : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                child: ZPanelSegment(
+                  labels: const ['XP', 'Afinitas'],
+                  index: _tab,
+                  onChanged: (i) => setState(() => _tab = i),
+                ),
+              ),
+              Expanded(child: _tab == 0 ? _xpBody(context) : const AffinityLeaderboardTab()),
+            ],
           ),
-          Expanded(child: _tab == 0 ? _xpBody(context) : const AffinityLeaderboardTab()),
-        ],
+        ),
       ),
     );
   }
@@ -104,50 +96,66 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
             onRefresh: () async => ref.refresh(xpLeaderboardProvider.future),
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-              // 0 = podium, 1 = kepala panel, lalu baris 4+, terakhir kaki panel.
-              itemCount: 2 + rest.length + 1,
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + MediaQuery.paddingOf(context).bottom),
+              // 0 = podium, 1 = judul "Peringkat Lainnya", lalu kartu 4+.
+              itemCount: 2 + rest.length,
               itemBuilder: (context, i) {
                 if (i == 0) {
-                  return ZPodium(
+                  return LbPodium(
                     items: [
-                      for (final e in top3)
+                      for (var k = 0; k < top3.length; k++)
                         ZPodiumItem(
-                          rank: top3.indexOf(e) + 1,
-                          uid: e.firebaseUid,
-                          username: e.username,
-                          avatarUrl: e.avatarUrl,
-                          isMe: e.firebaseUid == myUid,
-                          value: e.xp,
-                          valueText: zGroupInt,
-                          nameTrailing: UserCheckBadge(firebaseUid: e.firebaseUid, isPremium: e.isPremium, size: 13),
-                          extra: (e.clanTag != null && e.clanTag!.isNotEmpty) ? ClanTagBadge(text: e.clanTag!) : null,
+                          rank: k + 1,
+                          uid: top3[k].firebaseUid,
+                          username: top3[k].username,
+                          avatarUrl: top3[k].avatarUrl,
+                          isMe: top3[k].firebaseUid == myUid,
+                          value: top3[k].xp,
+                          valueText: (v) => '${zGroupInt(v)} XP',
+                          icon: Icons.bolt_rounded,
+                          nameTrailing: UserCheckBadge(
+                            firebaseUid: top3[k].firebaseUid,
+                            isPremium: top3[k].isPremium,
+                            size: 13,
+                          ),
+                          extra: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              UserLevelBadge(uid: top3[k].firebaseUid, level: top3[k].level),
+                              if (top3[k].clanTag != null && top3[k].clanTag!.isNotEmpty) ...[
+                                const SizedBox(width: 4),
+                                ClanTagBadge(text: top3[k].clanTag!),
+                              ],
+                            ],
+                          ),
                         ),
                     ],
                     onTap: (it) => openPublicProfile(context, it.uid),
                   );
                 }
-                if (i == 1) return const ZPanelTop();
-                if (i == rest.length + 2) return const ZPanelBottom();
+                if (i == 1) {
+                  return rest.isEmpty
+                      ? const SizedBox.shrink()
+                      : LbSectionTitle(title: 'Peringkat Lainnya', subtitle: 'Top ${entries.length} XP');
+                }
                 final idx = i - 2;
                 final e = rest[idx];
                 return ZStaggerIn(
                   index: idx,
-                  child: ZRankRow(
+                  child: LbRankCard(
                     rank: idx + 4,
                     uid: e.firebaseUid,
                     username: e.username,
                     avatarUrl: e.avatarUrl,
                     isMe: e.firebaseUid == myUid,
-                    last: idx == rest.length - 1,
                     nameTrailing: UserCheckBadge(firebaseUid: e.firebaseUid, isPremium: e.isPremium, size: 15),
-                    value: ZGemValue(zGroupInt(e.xp)),
+                    valueText: '${zGroupInt(e.xp)} XP',
+                    valueIcon: Icons.bolt_rounded,
                     badges: [
                       UserLevelBadge(uid: e.firebaseUid, level: e.level),
                       if (e.clanTag != null && e.clanTag!.isNotEmpty) ClanTagBadge(text: e.clanTag!),
                     ],
-                    // Kanan: lambang rank sesuai level; nomor urut pindah ke pojok avatar.
-                    rankOnAvatar: true,
+                    // Kanan: lambang rank sesuai level; XP pindah ke bawah nama.
                     trailing: _RankTrailing(level: e.level),
                     onTap: () => openPublicProfile(context, e.firebaseUid),
                   ),
