@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error_message.dart';
 import '../../../core/achievements.dart';
+import '../../../core/premium_access.dart' show latestEpisodeIndex;
 import '../../../data/models/anime_item.dart';
 import '../../../data/models/episode_item.dart';
 import '../../../data/models/moviebox_models.dart';
@@ -17,6 +18,8 @@ class PlayerUiState {
     this.anime,
     this.episodes = const [],
     this.episodesLoaded = false,
+    this.hasMoreEpisodes = false,
+    this.isLoadingMoreEpisodes = false,
     this.streamData,
     this.selectedServer,
     this.recommended = const [],
@@ -34,6 +37,10 @@ class PlayerUiState {
 
   /// True setelah daftar episode selesai dimuat (sukses ATAU gagal).
   final bool episodesLoaded;
+
+  /// Masih ada halaman episode berikutnya di API (tombol "Muat lebih banyak").
+  final bool hasMoreEpisodes;
+  final bool isLoadingMoreEpisodes;
   final StreamData? streamData;
   final StreamServer? selectedServer;
   final List<AnimeItem> recommended;
@@ -51,6 +58,8 @@ class PlayerUiState {
     AnimeItem? anime,
     List<EpisodeItem>? episodes,
     bool? episodesLoaded,
+    bool? hasMoreEpisodes,
+    bool? isLoadingMoreEpisodes,
     StreamData? streamData,
     StreamServer? Function()? selectedServer,
     List<AnimeItem>? recommended,
@@ -66,6 +75,8 @@ class PlayerUiState {
       anime: anime ?? this.anime,
       episodes: episodes ?? this.episodes,
       episodesLoaded: episodesLoaded ?? this.episodesLoaded,
+      hasMoreEpisodes: hasMoreEpisodes ?? this.hasMoreEpisodes,
+      isLoadingMoreEpisodes: isLoadingMoreEpisodes ?? this.isLoadingMoreEpisodes,
       streamData: streamData ?? this.streamData,
       selectedServer: selectedServer != null ? selectedServer() : this.selectedServer,
       recommended: recommended ?? this.recommended,
@@ -84,6 +95,10 @@ class PlayerController
     extends AutoDisposeFamilyNotifier<PlayerUiState, (String, String)> {
   bool _alive = true;
   int _countdownToken = 0;
+
+  /// Halaman episode berikutnya yang akan diambil (halaman 0 dimuat di awal).
+  int _episodeNextPage = 1;
+  bool _fetchingMoreEpisodes = false;
 
   @override
   PlayerUiState build((String, String) arg) {
@@ -194,7 +209,12 @@ class PlayerController
   Future<void> _loadEpisodes() async {
     try {
       final eps = await ref.read(repositoryProvider).getMovieEpisodes(state.movieId, page: 0);
-      _update((s) => s.copyWith(episodes: eps, episodesLoaded: true));
+      _episodeNextPage = 1;
+      _update((s) => s.copyWith(
+            episodes: eps,
+            episodesLoaded: true,
+            hasMoreEpisodes: _maybeMore(eps),
+          ));
       // Kalau episode awal kosong, putar episode pertama
       if (_alive && state.currentEpisodeId.trim().isEmpty && eps.isNotEmpty) {
         final id = eps.first.id;
@@ -202,6 +222,37 @@ class PlayerController
       }
     } catch (_) {
       _update((s) => s.copyWith(episodesLoaded: true));
+    }
+  }
+
+  /// Masih ada episode yang belum dimuat? (nomor episode terbesar > jumlah
+  /// yang sudah ada di daftar).
+  bool _maybeMore(List<EpisodeItem> eps) =>
+      eps.isNotEmpty && latestEpisodeIndex(eps.map((e) => e.index)) > eps.length;
+
+  /// Ambil halaman episode berikutnya (tombol "Muat lebih banyak").
+  /// Halaman kosong / isinya duplikat semua = sudah habis.
+  Future<void> loadMoreEpisodes() async {
+    if (_fetchingMoreEpisodes || !state.hasMoreEpisodes || state.episodes.isEmpty) return;
+    if (isMbMovieId(state.movieId)) return;
+    final page = _episodeNextPage;
+    _fetchingMoreEpisodes = true;
+    _update((s) => s.copyWith(isLoadingMoreEpisodes: true));
+    try {
+      final list = await ref.read(repositoryProvider).getMovieEpisodes(state.movieId, page: page);
+      final existing = state.episodes.map((e) => e.id).toSet();
+      final fresh = list.where((e) => e.id == null || !existing.contains(e.id)).toList();
+      _episodeNextPage = page + 1;
+      final merged = [...state.episodes, ...fresh];
+      _update((s) => s.copyWith(
+            episodes: merged,
+            hasMoreEpisodes: fresh.isNotEmpty && _maybeMore(merged),
+          ));
+    } catch (_) {
+      // Gagal jaringan: biarkan hasMore, user bisa ketuk lagi.
+    } finally {
+      _fetchingMoreEpisodes = false;
+      _update((s) => s.copyWith(isLoadingMoreEpisodes: false));
     }
   }
 

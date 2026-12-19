@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -154,6 +153,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // intro/outro, flash seek, daftar episode di fullscreen.
   final PlayerLevels _levels = PlayerLevels();
   double _speed = 1.0;
+
+  /// Tahan video = putar 2x (gaya YouTube). Kecepatan asli [_speed] dipulihkan
+  /// saat jari diangkat.
+  bool _holdBoost = false;
   bool _outroSkipped = false;
   // media_kit melaporkan durasi belakangan (bisa setelah video dianggap siap)
   // dan bisa sempat 0 saat video selesai. Durasi terakhir yang valid disimpan
@@ -170,9 +173,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _synopsisExpanded = false;
   final GlobalKey _commentsKey = GlobalKey();
 
-  final ScrollController _epScroll = ScrollController();
-  final GlobalKey _epRowKey = GlobalKey();
-  final Map<String, GlobalKey> _epKeys = {};
+  final GlobalKey _commentsHeaderKey = GlobalKey();
+
+  /// Tab di bawah info: 0 = Episode, 1 = Komentar.
+  int _detailTab = 0;
 
   (String, String) get _args => (widget.movieId, widget.episodeId);
   PlayerController get _notifier => ref.read(playerControllerProvider(_args).notifier);
@@ -233,7 +237,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     vc?.removeListener(_onVideo);
     vc?.dispose();
     _pb.dispose();
-    _epScroll.dispose();
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -942,6 +945,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
+  void _startHoldBoost() {
+    final vc = _vc;
+    if (vc == null || !vc.value.isInitialized || !vc.value.isPlaying || _holdBoost) return;
+    HapticFeedback.selectionClick();
+    _hideTimer?.cancel();
+    vc.setPlaybackSpeed(_speed >= 2.0 ? _speed : 2.0);
+    setState(() {
+      _holdBoost = true;
+      _showControls = false;
+    });
+  }
+
+  void _endHoldBoost() {
+    if (!_holdBoost) return;
+    _vc?.setPlaybackSpeed(_speed);
+    if (mounted) setState(() => _holdBoost = false);
+  }
+
   void _toggleOverlay() {
     setState(() => _showControls = !_showControls);
     _scheduleHide();
@@ -1058,23 +1079,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
-  void _scrollToCurrentEpisode() {
-    final id = ref.read(playerControllerProvider(_args)).currentEpisodeId;
-    final chipCtx = _epKeys[id]?.currentContext;
-    final rowCtx = _epRowKey.currentContext;
-    if (chipCtx == null || rowCtx == null || !_epScroll.hasClients) return;
-    final chipBox = chipCtx.findRenderObject();
-    final rowBox = rowCtx.findRenderObject();
-    if (chipBox is! RenderBox || rowBox is! RenderBox) return;
-    final dx = chipBox.localToGlobal(Offset.zero, ancestor: rowBox).dx;
-    final target = dx.clamp(0.0, _epScroll.position.maxScrollExtent).toDouble();
-    _epScroll.animateTo(
-      target,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
-  }
-
   void _showPremiumHint() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -1114,15 +1118,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
+  /// Pindah ke tab Komentar lalu gulir ke baris tab.
   void _scrollToComments() {
-    final ctx = _commentsKey.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(
-      ctx,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-      alignment: 0.0,
-    );
+    if (_detailTab != 1) setState(() => _detailTab = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _commentsKey.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOut,
+        alignment: 0.0,
+      );
+    });
   }
 
   // ------------------------------------------------------------------ build
@@ -1145,14 +1153,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     ref.listen<bool>(
       playerControllerProvider(_args).select((s) => s.isFullscreen),
       (prev, next) => _applyFullscreen(next),
-    );
-    ref.listen<(String, int)>(
-      playerControllerProvider(_args).select((s) => (s.currentEpisodeId, s.episodes.length)),
-      (prev, next) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _scrollToCurrentEpisode();
-        });
-      },
     );
 
     return PopScope(
@@ -1199,7 +1199,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             fit: StackFit.expand,
             children: [
               WpVideoView(vc),
-              if (!_inPip) DanmakuLayer(controller: _dm, video: vc, speed: _speed),
+              if (!_inPip) DanmakuLayer(controller: _dm, video: vc, speed: _holdBoost && _speed < 2.0 ? 2.0 : _speed),
             ],
           ),
         ),
@@ -1256,9 +1256,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               },
               onDoubleTapLeft: () => _doubleTapSeek(forward: false),
               onDoubleTapRight: () => _doubleTapSeek(forward: true),
+              onHoldStart: _startHoldBoost,
+              onHoldEnd: _endHoldBoost,
               onToggleOverlay: _toggleOverlay,
               onBack: fullscreen ? () => _notifier.setFullscreen(false) : widget.onBackClick,
             ),
+            // Indikator "2x" selama video ditahan.
+            if (_holdBoost)
+              const IgnorePointer(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 14),
+                    child: _HoldSpeedPill(),
+                  ),
+                ),
+              ),
             // Spinner buffering tetap tampil walau kontrol disembunyikan.
             if (pb.isBuffering && !_showControls)
               const IgnorePointer(
@@ -1402,318 +1415,382 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             child: CustomScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
-                // 1. Poster kecil + judul + info episode (gaya Zenime)
+                // 1. Judul + baris info (gaya Animo)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                    child: Row(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: SizedBox(
-                            width: 80,
-                            child: AspectRatio(
-                              aspectRatio: 2 / 3,
-                              child: ColoredBox(
-                                color: AppColors.surfaceVariantDark,
-                                child: NetImage(posterUrl),
-                              ),
-                            ),
+                        Text(
+                          anime?.title ?? 'Memuat...',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                anime?.title ?? 'Memuat...',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textWhite,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Episode ${currentEp?.index ?? '-'}'
-                                '${_blank(epTitle) ? '' : ' \u2022 $epTitle'}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  if (viewsLabel != null) ...[
-                                    const Icon(
-                                      Icons.visibility_outlined,
-                                      size: 14,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      viewsLabel,
-                                      style: const TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                  if (!_blank(aired)) ...[
-                                    if (viewsLabel != null)
-                                      const Padding(
-                                        padding: EdgeInsets.symmetric(horizontal: 8),
-                                        child: Text(
-                                          '\u2022',
-                                          style: TextStyle(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                    Flexible(
-                                      child: Text(
-                                        aired!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.textSecondary,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ],
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            'Episode ${currentEp?.index ?? '-'}',
+                            if (viewsLabel != null) '$viewsLabel ditonton',
+                            if (!_blank(ui.selectedServer?.quality)) ui.selectedServer!.quality!,
+                            if (!_blank(aired)) aired!,
+                          ].join(' \u2022 '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                        ),
+                        if (!_blank(epTitle)) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            epTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
                           ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                // 2. Tombol aksi berbentuk pil (bisa digeser)
+                SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: Row(
+                      children: [
+                        _ActionPill(
+                          icon: Icons.high_quality_rounded,
+                          label: 'Kualitas',
+                          onTap: _openServerSheet,
+                        ),
+                        _ActionPill(
+                          icon: downloadStateIcon(download),
+                          label: downloadStateLabel(download),
+                          active: downloadStateHighlight(download),
+                          onTap: () => gate.locked
+                              ? showDownloadPremiumDialog(context)
+                              : onEpisodeDownloadTap(
+                                  context,
+                                  ref,
+                                  movieId: ui.movieId,
+                                  anime: anime,
+                                  episode: _downloadEpisode(ui),
+                                ),
+                        ),
+                        _ActionPill(
+                          icon: isFavorite ? Icons.bookmark : Icons.bookmark_border,
+                          label: isFavorite ? 'Tersimpan' : 'Favorit',
+                          active: isFavorite,
+                          onTap: () => _notifier.toggleFavorite(),
+                        ),
+                        _ActionPill(
+                          icon: Icons.groups_rounded,
+                          label: 'Nobar',
+                          onTap: () => _startNobar(ui, gate.locked),
+                        ),
+                        _ActionPill(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          label: 'Komentar',
+                          onTap: _scrollToComments,
+                        ),
+                        _ActionPill(
+                          icon: Icons.share_outlined,
+                          label: 'Bagikan',
+                          onTap: () {
+                            final title = anime?.title ?? 'anime ini';
+                            final idx = currentEp?.index;
+                            final text = _blank(idx)
+                                ? 'Nonton "$title" di Zenime!'
+                                : 'Nonton "$title" Episode $idx di Zenime!';
+                            _withoutPip(() => Share.share(text, subject: title));
+                          },
+                        ),
+                        _ActionPill(
+                          icon: Icons.flag_outlined,
+                          label: 'Laporkan',
+                          last: true,
+                          onTap: () {
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                const SnackBar(content: Text('Fitur laporkan segera hadir')),
+                              );
+                          },
                         ),
                       ],
                     ),
                   ),
                 ),
 
-                // 2. Sinopsis (expandable)
-                if (!_blank(syn))
+                // 3. Kartu anime -> halaman detail, plus sinopsis ringkas
+                if (anime != null)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOut,
-                        alignment: Alignment.topCenter,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              syn!,
-                              maxLines: _synopsisExpanded ? null : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
-                                height: 20 / 13,
-                              ),
-                            ),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () =>
-                                  setState(() => _synopsisExpanded = !_synopsisExpanded),
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  _synopsisExpanded ? 'Sembunyikan' : 'Selengkapnya',
-                                  style: const TextStyle(
-                                    color: AppColors.accentViolet,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: Material(
+                        color: AppColors.surfaceDark,
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            final id = anime.id;
+                            if (id != null) widget.onAnimeClick(id);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: SizedBox(
+                                        width: 40,
+                                        height: 56,
+                                        child: ColoredBox(
+                                          color: AppColors.surfaceVariantDark,
+                                          child: NetImage(posterUrl),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            anime.title ?? '',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: AppColors.textWhite,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          const Text(
+                                            'Lihat detail anime',
+                                            style: TextStyle(
+                                              color: AppColors.textSecondary,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
                                 ),
-                              ),
+                                if (!_blank(syn)) ...[
+                                  const SizedBox(height: 10),
+                                  AnimatedSize(
+                                    duration: const Duration(milliseconds: 250),
+                                    curve: Curves.easeOut,
+                                    alignment: Alignment.topCenter,
+                                    child: Text(
+                                      syn!,
+                                      maxLines: _synopsisExpanded ? null : 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 12.5,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () =>
+                                        setState(() => _synopsisExpanded = !_synopsisExpanded),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        _synopsisExpanded ? 'Sembunyikan' : 'Selengkapnya',
+                                        style: const TextStyle(
+                                          color: AppColors.accentViolet,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
 
-                // 3. Tombol donasi Trakteer
+                // 4. Episode berikutnya (hitung mundur + sakelar lanjut otomatis)
+                if (hasNext)
+                  SliverToBoxAdapter(
+                    child: _NextEpisodeCard(
+                        thumbUrl: !_blank(nextEp?.image) ? nextEp!.image! : posterUrl,
+                        title: [
+                          if (!_blank(nextEp?.index)) 'EP ${nextEp!.index}',
+                          if (!_blank(nextEp?.title)) nextEp!.title!,
+                        ].join(' · '),
+                        countdown: ui.autoNextCountdown,
+                        autoNext: ref.watch(localStoreProvider.select((s) => s.autoSkipOutro)),
+                        onAutoNext: (v) => ref.read(localStoreProvider).setAutoSkipOutro(v),
+                        onTap: () {
+                          final id = nextEp?.id;
+                          if (id != null) _notifier.loadEpisodeStream(id);
+                        },
+                      ),
+                  ),
+
+                // 5. Tombol donasi Trakteer
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: PlayerTrakteerButton(onTap: _openTrakteer),
                   ),
                 ),
 
-                // 4. Baris tombol aksi (ubin ikon di atas label, gaya preview)
+                // 6. Tab Episode | Komentar
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 22),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          _ActionIconButton(
-                            icon: Icons.high_quality,
-                            label: 'Kualitas',
-                            tint: AppColors.textSecondary,
-                            onTap: _openServerSheet,
-                          ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: downloadStateIcon(download),
-                            label: downloadStateLabel(download),
-                            tint: downloadStateHighlight(download)
-                                ? AppColors.accentViolet
-                                : AppColors.textSecondary,
-                            onTap: () => gate.locked
-                                ? showDownloadPremiumDialog(context)
-                                : onEpisodeDownloadTap(
-                                    context,
-                                    ref,
-                                    movieId: ui.movieId,
-                                    anime: anime,
-                                    episode: _downloadEpisode(ui),
-                                  ),
-                          ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: isFavorite ? Icons.bookmark : Icons.bookmark_border,
-                            label: 'Favorit',
-                            tint: isFavorite ? AppColors.accentViolet : AppColors.textSecondary,
-                            onTap: () => _notifier.toggleFavorite(),
-                          ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: Icons.groups_rounded,
-                            label: 'Nobar',
-                            tint: AppColors.accentViolet,
-                            onTap: () => _startNobar(ui, gate.locked),
-                          ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: Icons.chat,
+                    key: _commentsKey,
+                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+                    child: Row(
+                      children: [
+                        _DetailTab(
+                          label: totalEps > 0
+                              ? 'Episode $totalEps'
+                              : (ui.episodes.isNotEmpty ? 'Episode ${ui.episodes.length}' : 'Episode'),
+                          selected: _detailTab == 0,
+                          onTap: () => setState(() => _detailTab = 0),
+                        ),
+                        const SizedBox(width: 8),
+                        if (showComments)
+                          _DetailTab(
                             label: 'Komentar',
-                            tint: AppColors.textSecondary,
-                            onTap: _scrollToComments,
+                            selected: _detailTab == 1,
+                            onTap: () => setState(() => _detailTab = 1),
                           ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: Icons.flag,
-                            label: 'Laporkan',
-                            tint: AppColors.textSecondary,
-                            onTap: () {
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Fitur laporkan segera hadir'),
-                                  ),
-                                );
-                            },
-                          ),
-                          const SizedBox(width: 10),
-                          _ActionIconButton(
-                            icon: Icons.share,
-                            label: 'Bagikan',
-                            tint: AppColors.textSecondary,
-                            onTap: () {
-                              final title = anime?.title ?? 'anime ini';
-                              final idx = currentEp?.index;
-                              final text = _blank(idx)
-                                  ? 'Nonton "$title" di Zenime!'
-                                  : 'Nonton "$title" Episode $idx di Zenime!';
-                              _withoutPip(() => Share.share(text, subject: title));
-                            },
-                          ),
-                          if (hasNext) ...[
-                            const SizedBox(width: 10),
-                            _ActionIconButton(
-                              icon: Icons.skip_next_rounded,
-                              label: 'Berikutnya',
-                              tint: Colors.white,
-                              filled: true,
-                              onTap: () {
-                                final id = nextEp?.id;
-                                if (id != null) _notifier.loadEpisodeStream(id);
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
 
-                // 4b. Kartu "Selanjutnya" (gaya preview): thumbnail + ring
-                // hitung mundur saat auto-lanjut berjalan, dan sakelar
-                // lanjut otomatis (pengaturan "lewati outro" yang sudah ada).
-                if (hasNext)
-                  SliverToBoxAdapter(
-                    child: _NextEpisodeCard(
-                      thumbUrl: !_blank(nextEp?.image) ? nextEp!.image! : posterUrl,
-                      title: [
-                        if (!_blank(nextEp?.index)) 'EP ${nextEp!.index}',
-                        if (!_blank(nextEp?.title)) nextEp!.title!,
-                      ].join(' · '),
-                      countdown: ui.autoNextCountdown,
-                      autoNext: ref.watch(localStoreProvider.select((s) => s.autoSkipOutro)),
-                      onAutoNext: (v) => ref.read(localStoreProvider).setAutoSkipOutro(v),
-                      onTap: () {
-                        final id = nextEp?.id;
-                        if (id != null) _notifier.loadEpisodeStream(id);
-                      },
-                    ),
-                  ),
-
-                // 5. Daftar episode (tetap seperti sebelumnya)
-                SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionHeader(
-                        title: 'Daftar Episode (${ui.episodes.length})',
-                        eyebrow: 'エピソード',
-                      ),
-                      SingleChildScrollView(
-                        controller: _epScroll,
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        child: Row(
-                          key: _epRowKey,
-                          children: [
-                            for (var i = 0; i < ui.episodes.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              _episodeChip(
-                                ui,
-                                ui.episodes[i],
-                                isEpisodeLocked(ui.episodes[i].index, totalEps, chipPremium),
-                              ),
-                            ],
-                          ],
+                // 7a. Daftar episode ringkas (tanpa thumbnail) + muat lebih banyak
+                if (_detailTab == 0 || !showComments) ...[
+                  if (!ui.episodesLoaded && ui.episodes.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         ),
                       ),
-                    ],
+                    ),
+                  SliverList.builder(
+                    itemCount: ui.episodes.length,
+                    itemBuilder: (context, i) {
+                      final ep = ui.episodes[i];
+                      final isCurrent = ep.id == ui.currentEpisodeId;
+                      final watched = !isCurrent &&
+                          ep.id != null &&
+                          ref.read(repositoryProvider).historyForEpisode(ep.id!) != null;
+                      return _EpisodeRow(
+                        episode: ep,
+                        isCurrent: isCurrent,
+                        watched: watched,
+                        locked: isEpisodeLocked(ep.index, totalEps, chipPremium),
+                        onTap: () {
+                          final id = ep.id;
+                          if (id != null && !isCurrent) _notifier.loadEpisodeStream(id);
+                        },
+                      );
+                    },
                   ),
-                ),
+                  if (ui.hasMoreEpisodes)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                        child: SizedBox(
+                          height: 44,
+                          child: TextButton(
+                            onPressed: ui.isLoadingMoreEpisodes ? null : _notifier.loadMoreEpisodes,
+                            style: TextButton.styleFrom(
+                              backgroundColor: AppColors.surfaceDark,
+                              foregroundColor: AppColors.textWhite,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                            ),
+                            child: ui.isLoadingMoreEpisodes
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.expand_more_rounded, size: 20),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Muat lebih banyak episode',
+                                        style: TextStyle(fontWeight: FontWeight.w600),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
 
-                // 5b. Mungkin Kamu Suka (dipertahankan dari versi sebelumnya)
+                // 7b. Komentar episode
+                if (_detailTab == 1 && showComments)
+                  CommentsSliver(
+                    key: ValueKey('comments-${ui.currentEpisodeId}'),
+                    args: (ui.currentEpisodeId, ui.movieId),
+                    meta: CommentMeta(
+                      animeTitle: anime?.title,
+                      animePosterUrl: posterUrl.isEmpty ? null : posterUrl,
+                      episodeIndex: currentEp?.index,
+                    ),
+                    headerKey: _commentsHeaderKey,
+                    onUpgradeClick: () => ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Sorotan komentar khusus Premium. Aktifkan Premium lewat menu Profil.',
+                          ),
+                        ),
+                      ),
+                  ),
+
+                // 8. Mungkin Kamu Suka
                 if (ui.recommended.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 24),
                         const SectionHeader(title: 'Mungkin Kamu Suka'),
                         const SizedBox(height: 8),
                         SizedBox(
@@ -1742,28 +1819,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ),
 
-                // 6. Komentar episode (inline, di bawah Daftar Episode)
-                if (showComments)
-                  CommentsSliver(
-                    key: ValueKey('comments-${ui.currentEpisodeId}'),
-                    args: (ui.currentEpisodeId, ui.movieId),
-                    meta: CommentMeta(
-                      animeTitle: anime?.title,
-                      animePosterUrl: posterUrl.isEmpty ? null : posterUrl,
-                      episodeIndex: currentEp?.index,
-                    ),
-                    headerKey: _commentsKey,
-                    onUpgradeClick: () => ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Sorotan komentar khusus Premium. Aktifkan Premium lewat menu Profil.',
-                          ),
-                        ),
-                      ),
-                  ),
-
                 SliverToBoxAdapter(child: SizedBox(height: bottomInset + 28)),
               ],
             ),
@@ -1778,42 +1833,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (e.id == ui.currentEpisodeId) return e;
     }
     return null;
-  }
-
-  Widget _episodeChip(PlayerUiState ui, EpisodeItem ep, bool locked) {
-    final isCurrent = ep.id == ui.currentEpisodeId;
-    final key = ep.id == null ? null : _epKeys.putIfAbsent(ep.id!, () => GlobalKey());
-    return GestureDetector(
-      key: key,
-      onTap: () {
-        final id = ep.id;
-        if (id != null) _notifier.loadEpisodeStream(id);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isCurrent ? AppColors.accentViolet : AppColors.surfaceCard,
-          borderRadius: AppShapes.card,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (locked) ...[
-              const Icon(Icons.lock, size: 12, color: AppColors.textWhite),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              'Ep ${ep.index ?? ''}',
-              style: TextStyle(
-                color: AppColors.textWhite,
-                fontSize: 13,
-                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Menutup area video (termasuk kontrol) kalau episode ini khusus Premium.
@@ -2180,6 +2199,8 @@ class PlayerControlsOverlay extends StatefulWidget {
     required this.onSkipIntro,
     required this.onDoubleTapLeft,
     required this.onDoubleTapRight,
+    this.onHoldStart,
+    this.onHoldEnd,
     required this.onToggleOverlay,
     required this.onBack,
     this.onDanmaku,
@@ -2213,6 +2234,10 @@ class PlayerControlsOverlay extends StatefulWidget {
   final VoidCallback onSkipIntro;
   final VoidCallback onDoubleTapLeft;
   final VoidCallback onDoubleTapRight;
+
+  /// Tekan-tahan video = 2x, lepas = kembali normal.
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final VoidCallback onToggleOverlay;
   final VoidCallback onBack;
 
@@ -2238,6 +2263,9 @@ class PlayerControlsOverlayState extends State<PlayerControlsOverlay> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onToggleOverlay,
+          onLongPressStart: widget.onHoldStart == null ? null : (_) => widget.onHoldStart!(),
+          onLongPressEnd: widget.onHoldEnd == null ? null : (_) => widget.onHoldEnd!(),
+          onLongPressCancel: widget.onHoldEnd,
           onDoubleTapDown: (d) => _downX = d.localPosition.dx,
           onDoubleTap: () {
             if (_downX < c.maxWidth / 2) {
@@ -2629,51 +2657,214 @@ class _SkipIntroPill extends StatelessWidget {
 }
 
 /// Ubin aksi di bawah video (redesain Samudra): ikon di atas label.
-class _ActionIconButton extends StatelessWidget {
-  const _ActionIconButton({
+/// Pil kecil "2x ▶▶" di atas video selama ditahan.
+class _HoldSpeedPill extends StatelessWidget {
+  const _HoldSpeedPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0x99000000),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '2x',
+            style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          SizedBox(width: 4),
+          Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tombol aksi berbentuk pil (gaya Animo): ikon + label sebaris.
+class _ActionPill extends StatelessWidget {
+  const _ActionPill({
     required this.icon,
     required this.label,
-    required this.tint,
     required this.onTap,
-    this.filled = false,
+    this.active = false,
+    this.last = false,
   });
 
   final IconData icon;
   final String label;
-  final Color tint;
   final VoidCallback onTap;
-
-  /// Ubin utama berwarna aksen (mis. Episode Berikutnya).
-  final bool filled;
+  final bool active;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 74,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: filled ? AppColors.accentViolet : AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: filled ? Colors.transparent : const Color(0x12FFFFFF)),
+    final fg = active ? AppColors.accentViolet : AppColors.textWhite;
+    return Padding(
+      padding: EdgeInsets.only(right: last ? 0 : 8),
+      child: Material(
+        color: AppColors.surfaceDark,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 21, color: tint),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: filled ? Colors.white : AppColors.textSecondary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+/// Tab pil "Episode" / "Komentar" (gaya Animo): putih kalau aktif.
+class _DetailTab extends StatelessWidget {
+  const _DetailTab({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Colors.white : AppColors.surfaceDark,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.black : AppColors.textWhite,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Baris episode ringkas tanpa thumbnail: kotak nomor + judul + status.
+class _EpisodeRow extends StatelessWidget {
+  const _EpisodeRow({
+    required this.episode,
+    required this.isCurrent,
+    required this.watched,
+    required this.locked,
+    required this.onTap,
+  });
+
+  final EpisodeItem episode;
+  final bool isCurrent;
+  final bool watched;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final idx = episode.index ?? '';
+    final title = episode.title?.trim() ?? '';
+    final showTitle = title.isNotEmpty &&
+        title.toLowerCase() != 'episode $idx'.toLowerCase() &&
+        title != idx;
+    final String? sub = isCurrent
+        ? 'Sedang diputar'
+        : (showTitle ? title : (watched ? 'Sudah ditonton' : null));
+
+    return Material(
+      color: isCurrent ? AppColors.accentViolet.withValues(alpha: 0.10) : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: isCurrent ? AppColors.accentViolet : Colors.transparent,
+                width: 3,
               ),
             ),
-          ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isCurrent ? AppColors.accentViolet : AppColors.surfaceDark,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: isCurrent
+                    ? const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 20)
+                    : Text(
+                        idx,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: watched ? AppColors.textSecondary : AppColors.textWhite,
+                          fontSize: idx.length > 3 ? 12 : 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Episode $idx',
+                      style: TextStyle(
+                        color: isCurrent || !watched ? AppColors.textWhite : AppColors.textSecondary,
+                        fontSize: 14,
+                        fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                    if (sub != null)
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isCurrent ? AppColors.accentViolet : AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (locked)
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: Icon(Icons.lock_rounded, size: 16, color: AppColors.accentViolet),
+                )
+              else if (watched)
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: Icon(Icons.check_circle_rounded, size: 16, color: AppColors.textSecondary),
+                ),
+            ],
+          ),
         ),
       ),
     );
