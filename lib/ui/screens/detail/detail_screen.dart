@@ -86,6 +86,9 @@ const Color _kOutline = Color(0xFF2A2F3A);
 /// Port DetailScreen.kt (layout Zenime): hero cover penuh 360dp dengan judul,
 /// tombol favorit dan tombol play crimson bulat; baris tab Info | Episode |
 /// Season | Cuplix | Cover | Poster; daftar episode berbentuk grid 3 kolom.
+/// Penanda: tombol play = mulai dari Episode 1 (bukan id episode sungguhan).
+const String _kStartToken = '__start__';
+
 class DetailScreen extends ConsumerStatefulWidget {
   const DetailScreen({
     super.key,
@@ -199,6 +202,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
   );
   static final Set<String> _creditsSeen = {};
   Timer? _contentDelay;
+
+  /// Pencarian episode (diketik di tab Episode, dikirim ke API setelah jeda).
+  final TextEditingController _epSearch = TextEditingController();
+  Timer? _epSearchDebounce;
+
+  /// Sedang mencari Episode 1 untuk tombol "Mulai Menonton".
+  bool _startingFirst = false;
 
   void _skipCredits() {
     if (!_credits.isAnimating) return;
@@ -469,8 +479,75 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
     });
   }
 
+  void _onEpisodeSearch(String q) {
+    _epSearchDebounce?.cancel();
+    _epSearchDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _notifier.onEpisodeSearchChange(q.trim());
+    });
+    setState(() {}); // tombol hapus (x) ikut muncul/hilang
+  }
+
+  void _clearEpisodeSearch() {
+    _epSearchDebounce?.cancel();
+    _epSearch.clear();
+    _notifier.onEpisodeSearchChange('');
+    setState(() {});
+  }
+
+  static double? _epNum(String? index) => double.tryParse((index ?? '').trim().replaceAll(',', '.'));
+
+  /// "Mulai Menonton" (belum pernah nonton): putar Episode 1. Daftar dari API
+  /// urut terbaru dulu dan bertahap, jadi Episode 1 belum tentu sudah dimuat:
+  /// cari di daftar dulu, kalau tidak ada tanya API lewat pencarian "1",
+  /// terakhir pakai episode bernomor terkecil yang ada.
+  Future<void> _playFromStart() async {
+    if (_startingFirst) return;
+    final ui = ref.read(detailControllerProvider(widget.movieId));
+    EpisodeItem? pickFirst(Iterable<EpisodeItem> eps) =>
+        eps.where((e) => e.id != null && _epNum(e.index) == 1).firstOrNull;
+    EpisodeItem? lowest(Iterable<EpisodeItem> eps) {
+      EpisodeItem? best;
+      double? bestN;
+      for (final e in eps) {
+        final n = _epNum(e.index);
+        if (e.id == null || n == null) continue;
+        if (bestN == null || n < bestN) {
+          best = e;
+          bestN = n;
+        }
+      }
+      return best;
+    }
+
+    var target = ui.episodeSearch.isEmpty ? pickFirst(ui.episodes) : null;
+    if (target == null) {
+      setState(() => _startingFirst = true);
+      try {
+        final found = await ref
+            .read(repositoryProvider)
+            .getMovieEpisodes(widget.movieId, page: 0, search: '1');
+        target = pickFirst(found);
+      } catch (_) {
+        // jatuh ke episode terkecil yang sudah dimuat
+      }
+      if (!mounted) return;
+      setState(() => _startingFirst = false);
+    }
+    target ??= lowest(ui.episodes) ?? ui.episodes.firstOrNull;
+    final id = target?.id;
+    if (id == null || id.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Episode belum tersedia')));
+      return;
+    }
+    widget.onWatchEpisode(widget.movieId, id);
+  }
+
   @override
   void dispose() {
+    _epSearchDebounce?.cancel();
+    _epSearch.dispose();
     _contentDelay?.cancel();
     _credits.dispose();
     _scroll.removeListener(_onScroll);
@@ -605,13 +682,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
     if (heroUrl.isEmpty) heroUrl = PosterTransitionHolder.url ?? '';
 
     // Tombol play: lanjut episode terakhir ditonton, kalau belum pernah ->
-    // episode pertama di daftar.
+    // Episode 1 (dicari lewat [_playFromStart], bukan item pertama daftar
+    // yang isinya episode TERBARU).
     final history = ref.watch(localStoreProvider.select(
       (s) => s.history.where((h) => h.movieId == widget.movieId).firstOrNull,
     ));
-    final targetEpisodeId = (history?.episodeId.isNotEmpty ?? false)
-        ? history!.episodeId
-        : (ui.episodes.isNotEmpty ? (ui.episodes.first.id ?? '') : '');
+    final resumeId = (history?.episodeId.isNotEmpty ?? false) ? history!.episodeId : '';
+    final targetEpisodeId = resumeId.isNotEmpty
+        ? resumeId
+        : (ui.episodes.isNotEmpty || ui.episodeSearch.isNotEmpty ? _kStartToken : '');
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -669,7 +748,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
                 child: _fadeIn(
                   0.25,
                   0.6,
-                  _summary(anime, targetEpisodeId, history != null, isFavorite),
+                  _summary(anime, targetEpisodeId, resumeId.isNotEmpty, isFavorite),
                 ),
               ),
               // Baris tab terbuka seperti tirai (layout tetap, cuma klipnya).
@@ -1096,13 +1175,21 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
                       ],
                     ),
                     child: FilledButton.icon(
-                      onPressed: () => widget.onWatchEpisode(widget.movieId, targetEpisodeId),
+                      onPressed: resume
+                          ? () => widget.onWatchEpisode(widget.movieId, targetEpisodeId)
+                          : (_startingFirst ? null : () { _playFromStart(); }),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.accentViolet,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                      icon: _startingFirst
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.play_arrow_rounded, size: 24),
                       label: Text(
                         resume ? 'Lanjutkan Menonton' : 'Mulai Menonton',
                         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -1378,13 +1465,66 @@ class _DetailScreenState extends ConsumerState<DetailScreen>
     ));
     final fallbackImage = anime?.coverUrl ?? '';
 
+    // Kolom cari episode (selalu tampil supaya fokus & teks tidak hilang).
+    final searchBox = SliverToBoxAdapter(
+      key: const ValueKey('episode-search'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: TextField(
+          controller: _epSearch,
+          onChanged: _onEpisodeSearch,
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(color: AppColors.textWhite, fontSize: 14),
+          cursorColor: AppColors.accentViolet,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Cari episode (mis. 12)',
+            hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+            prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted, size: 20),
+            suffixIcon: _epSearch.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Hapus pencarian',
+                    onPressed: _clearEpisodeSearch,
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 20),
+                  ),
+            filled: true,
+            fillColor: AppColors.surfaceDark,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0x12FFFFFF)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0x12FFFFFF)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.accentViolet),
+            ),
+          ),
+        ),
+      ),
+    );
+
     if (ui.isLoadingEpisodes) {
-      return [SliverToBoxAdapter(child: _spinner())];
+      return [searchBox, SliverToBoxAdapter(child: _spinner())];
     }
     if (ui.episodes.isEmpty) {
-      return [SliverToBoxAdapter(child: _centerMessage('Episode belum tersedia'))];
+      return [
+        searchBox,
+        SliverToBoxAdapter(
+          child: _centerMessage(
+            ui.episodeSearch.isNotEmpty
+                ? 'Episode "${ui.episodeSearch}" tidak ditemukan'
+                : 'Episode belum tersedia',
+          ),
+        ),
+      ];
     }
     return [
+      searchBox,
       // Daftar episode berupa baris (gaya preview): thumbnail 16:9, nomor,
       // judul, dan status di kanan.
       SliverPadding(
