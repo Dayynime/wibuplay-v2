@@ -173,6 +173,13 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
   bool _preferOffline = true;
   bool _synopsisExpanded = false;
 
+  /// Tahan video = putar 2x (gaya YouTube).
+  bool _holdBoost = false;
+
+  /// Tab di bawah info: 0 = Episode, 1 = Komentar.
+  int _detailTab = 0;
+  final GlobalKey _tabsKey = GlobalKey();
+
   String get _dlKey => '$kDonghuaDownloadPrefix${widget.slug}';
 
   // ---- Riwayat tontonan (masuk ke Profil / Beranda seperti anime) ----
@@ -439,6 +446,24 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
     _scheduleHide();
   }
 
+  void _startHoldBoost() {
+    final vc = _vc;
+    if (vc == null || !vc.value.isInitialized || !vc.value.isPlaying || _holdBoost) return;
+    HapticFeedback.selectionClick();
+    _hideTimer?.cancel();
+    vc.setPlaybackSpeed(_speed >= 2.0 ? _speed : 2.0);
+    setState(() {
+      _holdBoost = true;
+      _showControls = false;
+    });
+  }
+
+  void _endHoldBoost() {
+    if (!_holdBoost) return;
+    _vc?.setPlaybackSpeed(_speed);
+    if (mounted) setState(() => _holdBoost = false);
+  }
+
   // ------------------------------------------------------------ kunci layar
 
   void _lockScreen() {
@@ -658,14 +683,18 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
     if (!ok && mounted) _toast('Tidak ada browser untuk membuka Trakteer');
   }
 
+  /// Pindah ke tab Komentar lalu gulir ke baris tab.
   void _scrollToComments() {
-    final ctx = _commentsKey.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(
-      ctx,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-    );
+    if (_detailTab != 1) setState(() => _detailTab = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _tabsKey.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   Future<void> _share(String? title, String? epNumber) async {
@@ -1117,8 +1146,22 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
                       onSkipIntro: () {},
                       onDoubleTapLeft: () => _doubleTapSeek(forward: false),
                       onDoubleTapRight: () => _doubleTapSeek(forward: true),
+                      onHoldStart: _startHoldBoost,
+                      onHoldEnd: _endHoldBoost,
                       onToggleOverlay: _toggleOverlay,
                       onBack: _fullscreen ? () => _setFullscreen(false) : widget.onBackClick,
+                    ),
+                  if (!_inPip && !_showControls && !_fullscreen && pb.durationMs > 0)
+                    PlayerMiniProgress(positionMs: pb.positionMs, durationMs: pb.durationMs),
+                  if (_holdBoost && !_inPip)
+                    const IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 14),
+                          child: HoldSpeedPill(),
+                        ),
+                      ),
                     ),
                   // Spinner buffering tetap tampil walau kontrol disembunyikan.
                   if (pb.isBuffering && !_showControls && !_inPip)
@@ -1330,237 +1373,145 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
     final epSubtitle = currentRef?.subtitle;
     final epDate = currentRef?.date;
 
+    final epCount = episodes.length;
     return CustomScrollView(
       slivers: [
-        // 1. Poster kecil + judul + info episode
+        // 1. Judul + baris info (gaya Animo)
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 80,
-                  child: AspectRatio(
-                    aspectRatio: 2 / 3,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          const ColoredBox(color: AppColors.surfaceVariantDark),
-                          if ((posterPath ?? '').isNotEmpty) DonghuaImage(posterPath),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        animeTitle ?? 'Memuat...',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Episode ${epNumber ?? '-'}'
-                        '${(epSubtitle ?? '').isNotEmpty ? ' • $epSubtitle' : ''}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                      ),
-                      if ((epDate ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          epDate!,
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                        ),
-                      ],
-                      if (_playerError) ...[
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Video gagal diputar. Coba kualitas lain.',
-                          style: TextStyle(color: AppColors.accentViolet, fontSize: 12),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          child: PlayerTitleBlock(
+            title: animeTitle ?? 'Memuat...',
+            meta: [
+              'Episode ${epNumber ?? '-'}',
+              if (selectedQuality != null) AnichinRepository.qualityLabel(selectedQuality),
+              if ((epDate ?? '').isNotEmpty) epDate!,
+            ],
+            extra: epSubtitle,
+            error: _playerError ? 'Video gagal diputar. Coba kualitas lain.' : null,
           ),
         ),
 
-        // 2. Sinopsis (expandable)
-        if (synopsis.trim().isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    synopsis,
-                    maxLines: _synopsisExpanded ? null : 2,
-                    overflow: _synopsisExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                      height: 20 / 14,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => setState(() => _synopsisExpanded = !_synopsisExpanded),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        _synopsisExpanded ? 'Sembunyikan' : 'Selengkapnya',
-                        style: const TextStyle(
-                          color: AppColors.accentViolet,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+        // 2. Tombol aksi berbentuk pil
+        SliverToBoxAdapter(
+          child: PlayerActionRow(
+            children: [
+              PlayerActionPill(
+                icon: Icons.high_quality_rounded,
+                label: 'Kualitas',
+                onTap: medias.isEmpty
+                    ? () {}
+                    : () => _openQualitySheet(medias, selectedQuality, premium ?? false),
               ),
+              PlayerActionPill(
+                icon: downloadStateIcon(download),
+                label: downloadStateLabel(download),
+                active: downloadStateHighlight(download),
+                onTap: () => _onDownloadTap(
+                  medias: medias,
+                  premium: premium,
+                  animeTitle: animeTitle,
+                  epNumber: epNumber,
+                  posterPath: posterPath,
+                  root: episodeDetail?.root,
+                ),
+              ),
+              PlayerActionPill(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: 'Komentar',
+                onTap: _scrollToComments,
+              ),
+              PlayerActionPill(
+                icon: Icons.share_outlined,
+                label: 'Bagikan',
+                onTap: () => _share(animeTitle, epNumber),
+              ),
+              PlayerActionPill(
+                icon: Icons.flag_outlined,
+                label: 'Laporkan',
+                onTap: () => _toast('Fitur laporkan segera hadir'),
+              ),
+            ],
+          ),
+        ),
+
+        // 3. Kartu donghua + sinopsis ringkas
+        if (animeTitle != null)
+          SliverToBoxAdapter(
+            child: PlayerInfoCard(
+              poster: (posterPath ?? '').isEmpty ? null : DonghuaImage(posterPath),
+              title: animeTitle,
+              subtitle: epCount > 0 ? '$epCount episode' : 'Donghua',
+              synopsis: synopsis,
+              expanded: _synopsisExpanded,
+              onToggleSynopsis: () => setState(() => _synopsisExpanded = !_synopsisExpanded),
             ),
           ),
 
-        // 3. Banner Trakteer
+        // 4. Tombol donasi Trakteer
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: PlayerTrakteerButton(onTap: _openTrakteer),
           ),
         ),
 
-        // 4. Tombol aksi
+        // 5. Tab Episode | Komentar
         SliverToBoxAdapter(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-            child: Row(
-              children: [
-                _ActionChip(
-                  icon: Icons.high_quality,
-                  label: 'Kualitas',
-                  onTap: medias.isEmpty
-                      ? () {}
-                      : () => _openQualitySheet(medias, selectedQuality, premium ?? false),
-                ),
-                const SizedBox(width: 10),
-                _ActionChip(
-                  icon: downloadStateIcon(download),
-                  label: downloadStateLabel(download),
-                  highlight: downloadStateHighlight(download),
-                  onTap: () => _onDownloadTap(
-                    medias: medias,
-                    premium: premium,
-                    animeTitle: animeTitle,
-                    epNumber: epNumber,
-                    posterPath: posterPath,
-                    root: episodeDetail?.root,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                _ActionChip(
-                  icon: Icons.chat_bubble_outline,
-                  label: 'Komentar',
-                  onTap: _scrollToComments,
-                ),
-                const SizedBox(width: 10),
-                _ActionChip(
-                  icon: Icons.flag_outlined,
-                  label: 'Laporkan',
-                  onTap: () => _toast('Fitur laporkan segera hadir'),
-                ),
-                const SizedBox(width: 10),
-                _ActionChip(
-                  icon: Icons.share_outlined,
-                  label: 'Bagikan',
-                  onTap: () => _share(animeTitle, epNumber),
-                ),
-              ],
+          child: KeyedSubtree(
+            key: _tabsKey,
+            child: PlayerDetailTabs(
+              labels: [epCount > 0 ? 'Episode $epCount' : 'Episode', 'Komentar'],
+              selected: _detailTab,
+              onSelect: (i) => setState(() => _detailTab = i),
             ),
           ),
         ),
 
-        // 5. Header "Episode List"
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              'Episode List',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-
-        // 6. Daftar episode horizontal bergambar
-        SliverToBoxAdapter(
-          child: episodes.isNotEmpty
-              ? SizedBox(
-                  height: 120,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: episodes.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) {
-                      final ep = episodes[i];
-                      return _EpisodeThumbCard(
-                        episode: ep,
-                        isActive: ep.slug == widget.slug,
-                        onTap: () {
-                          if (ep.slug != widget.slug) widget.onEpisodeChange(ep.slug);
-                        },
-                      );
-                    },
-                  ),
-                )
-              : episodesLoading
+        // 6. Grid episode ringkas (tanpa thumbnail)
+        if (_detailTab == 0) ...[
+          if (episodes.isEmpty)
+            SliverToBoxAdapter(
+              child: episodesLoading
                   ? const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: SizedBox(
-                          width: 28,
-                          height: 28,
+                          width: 24,
+                          height: 24,
                           child: CircularProgressIndicator(
                             color: AppColors.accentViolet,
-                            strokeWidth: 3,
+                            strokeWidth: 2.5,
                           ),
                         ),
                       ),
                     )
                   : const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       child: Text(
                         'Daftar episode belum tersedia',
                         style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
                       ),
                     ),
-        ),
+            ),
+          playerEpisodeGrid(
+            count: episodes.length,
+            itemBuilder: (_, i) {
+              final ep = episodes[i];
+              return EpisodeGridTile(
+                label: _episodeNumberOf(ep.name, ep) ?? '-',
+                isCurrent: ep.slug == widget.slug,
+                onTap: () {
+                  if (ep.slug != widget.slug) widget.onEpisodeChange(ep.slug);
+                },
+              );
+            },
+          ),
+        ],
 
         // 7. Komentar episode (inline, di bawah Episode List). Id diberi
         // prefix "dh:" supaya tidak bentrok dengan id episode anime. Dibuat
         // setelah detail episode terbaca, supaya judul/poster yang ditempel
         // ke komentar sudah terisi.
-        if (episodeDetail != null)
+        if (_detailTab == 1 && episodeDetail != null)
           CommentsSliver(
             key: ValueKey('comments-dh-${widget.slug}'),
             args: ('dh:${widget.slug}', 'dh:${episodeDetail.root ?? widget.slug}'),
@@ -1593,145 +1544,6 @@ class _CenterMessage extends StatelessWidget {
           text,
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white, fontSize: 14),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionChip extends StatelessWidget {
-  const _ActionChip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.highlight = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  /// Warna aksen (mis. Download yang sedang jalan / sudah tersimpan).
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: highlight ? AppColors.accentVioletSubtle : AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(
-            color: highlight ? AppColors.accentViolet.withValues(alpha: 0.6) : AppColors.surfaceElevated,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: highlight ? AppColors.accentVioletLight : Colors.white),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: highlight ? AppColors.accentVioletLight : Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EpisodeThumbCard extends StatelessWidget {
-  const _EpisodeThumbCard({
-    required this.episode,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  final AnichinEpisodeRef episode;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = _episodeNumberOf(episode.name, episode) ?? '-';
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 120,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariantDark,
-                  borderRadius: BorderRadius.circular(10),
-                  border: isActive
-                      ? Border.all(color: AppColors.accentViolet, width: 2)
-                      : null,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(isActive ? 8 : 10),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if ((episode.thumbnail ?? '').isNotEmpty) DonghuaImage(episode.thumbnail),
-                      if (isActive)
-                        Container(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.play_circle_filled,
-                            size: 24,
-                            color: AppColors.accentViolet,
-                          ),
-                        ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.6),
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(8),
-                              bottomRight: Radius.circular(8),
-                            ),
-                          ),
-                          child: Text(
-                            'EP $n',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Episode $n',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: isActive ? AppColors.accentViolet : AppColors.textSecondary,
-                fontSize: 11,
-              ),
-            ),
-          ],
         ),
       ),
     );

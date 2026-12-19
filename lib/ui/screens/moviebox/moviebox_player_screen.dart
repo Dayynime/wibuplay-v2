@@ -141,6 +141,13 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
   bool _preferOffline = true;
   bool _synopsisExpanded = false;
 
+  /// Tahan video = putar 2x (gaya YouTube).
+  bool _holdBoost = false;
+
+  /// Tab di bawah info (series): 0 = Episode, 1 = Komentar.
+  int _detailTab = 0;
+  final GlobalKey _tabsKey = GlobalKey();
+
   // ---- Subtitle ----
   /// URL subtitle yang dipilih user. null = otomatis (Indonesia kalau ada).
   String? _captionUrl;
@@ -567,6 +574,24 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     _scheduleHide();
   }
 
+  void _startHoldBoost() {
+    final vc = _vc;
+    if (vc == null || !vc.value.isInitialized || !vc.value.isPlaying || _holdBoost) return;
+    HapticFeedback.selectionClick();
+    _hideTimer?.cancel();
+    vc.setPlaybackSpeed(_speed >= 2.0 ? _speed : 2.0);
+    setState(() {
+      _holdBoost = true;
+      _showControls = false;
+    });
+  }
+
+  void _endHoldBoost() {
+    if (!_holdBoost) return;
+    _vc?.setPlaybackSpeed(_speed);
+    if (mounted) setState(() => _holdBoost = false);
+  }
+
   void _lockScreen() {
     _hideTimer?.cancel();
     setState(() {
@@ -797,10 +822,14 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     if (!ok && mounted) _toast('Tidak ada browser untuk membuka Trakteer');
   }
 
+  /// Series: pindah ke tab Komentar dulu. Film: komentar ada di bawah.
   void _scrollToComments() {
-    final ctx = _commentsKey.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    if (_isSeries && _detailTab != 1) setState(() => _detailTab = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = (_isSeries ? _tabsKey : _commentsKey).currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    });
   }
 
   Future<void> _share(String? title) async {
@@ -1133,7 +1162,8 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
             fit: StackFit.expand,
             children: [
               WpVideoView(vc),
-              if (!_inPip) DanmakuLayer(controller: _dm, video: vc, speed: _speed),
+              if (!_inPip)
+                DanmakuLayer(controller: _dm, video: vc, speed: _holdBoost && _speed < 2.0 ? 2.0 : _speed),
             ],
           ),
         ),
@@ -1205,8 +1235,22 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
                       onSkipIntro: () {},
                       onDoubleTapLeft: () => _doubleTapSeek(forward: false),
                       onDoubleTapRight: () => _doubleTapSeek(forward: true),
+                      onHoldStart: _startHoldBoost,
+                      onHoldEnd: _endHoldBoost,
                       onToggleOverlay: _toggleOverlay,
                       onBack: _fullscreen ? () => _setFullscreen(false) : _minimizeAndPop,
+                    ),
+                  if (!_inPip && !_showControls && !_fullscreen && pb.durationMs > 0)
+                    PlayerMiniProgress(positionMs: pb.positionMs, durationMs: pb.durationMs),
+                  if (_holdBoost && !_inPip)
+                    const IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 14),
+                          child: HoldSpeedPill(),
+                        ),
+                      ),
                     ),
                   if (pb.isBuffering && !_showControls && !_inPip)
                     const IgnorePointer(
@@ -1295,85 +1339,39 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     final seasons = <int>{for (final e in d.episodes) e.season}.toList()..sort();
     final season = _season ?? d.seasonNo ?? seasons.first;
     final list = d.episodes.where((e) => e.season == season).toList();
-    final idx = d.episodes.indexWhere((e) => e.id == widget.movieId);
-    final next = (idx >= 0 && idx + 1 < d.episodes.length) ? d.episodes[idx + 1] : null;
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            children: [
-              const Expanded(child: SectionHeader(title: 'Episode', eyebrow: 'エピソード')),
-              if (next != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: TextButton.icon(
-                    onPressed: () => widget.onMovieChange(next.id),
-                    icon: const Icon(Icons.skip_next_rounded, size: 18, color: AppColors.accentViolet),
-                    label: Text(
-                      'S${next.season} Eps ${next.episode}',
-                      style: const TextStyle(color: AppColors.accentViolet, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
       if (seasons.length > 1)
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 52,
+            height: 48,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               itemCount: seasons.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => MbActionChip(
+              itemBuilder: (_, i) => PlayerActionPill(
                 icon: Icons.video_library_outlined,
                 label: 'Season ${seasons[i]}',
-                highlight: seasons[i] == season,
+                active: seasons[i] == season,
                 onTap: () => setState(() => _season = seasons[i]),
               ),
             ),
           ),
         ),
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-        sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 64,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.35,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (_, i) {
-              final e = list[i];
-              final active = e.id == widget.movieId;
-              final watched = !active && ref.read(repositoryProvider).historyForEpisode('$kMovieBoxPrefix${e.id}') != null;
-              return Material(
-                color: active ? AppColors.accentViolet : AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: active ? null : () => widget.onMovieChange(e.id),
-                  child: Center(
-                    child: Text(
-                      '${e.episode}',
-                      style: TextStyle(
-                        color: active ? Colors.white : (watched ? AppColors.textSecondary : AppColors.textWhite),
-                        fontSize: 14,
-                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-            childCount: list.length,
-          ),
-        ),
+      playerEpisodeGrid(
+        count: list.length,
+        itemBuilder: (_, i) {
+          final e = list[i];
+          final active = e.id == widget.movieId;
+          final watched =
+              !active && ref.read(repositoryProvider).historyForEpisode('$kMovieBoxPrefix${e.id}') != null;
+          return EpisodeGridTile(
+            label: '${e.episode}',
+            isCurrent: active,
+            watched: watched,
+            onTap: () => widget.onMovieChange(e.id),
+          );
+        },
       ),
     ];
   }
@@ -1407,210 +1405,146 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
         .where((m) => m.id != widget.movieId && m.id != detail?.showId)
         .take(12)
         .toList();
-    const muted = AppColors.textSecondary;
     final isFavorite = ref.watch(localStoreProvider.select((s) => s.isFavorite(_movieKey)));
+
+    final episodes = detail?.episodes ?? const <MbEpisode>[];
+    final hasEpisodes = episodes.isNotEmpty;
+    final epIdx = episodes.indexWhere((e) => e.id == widget.movieId);
+    final nextEpisode = (epIdx >= 0 && epIdx + 1 < episodes.length) ? episodes[epIdx + 1] : null;
+    final showCommentsHere = !hasEpisodes || _detailTab == 1;
 
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        // 1. Poster kecil + judul + info (gaya player anime)
+        // 1. Judul + baris info (gaya Animo)
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 80,
-                    child: AspectRatio(
-                      aspectRatio: 2 / 3,
-                      child: ColoredBox(
-                        color: AppColors.surfaceVariantDark,
-                        child: (poster ?? '').isEmpty ? const SizedBox.expand() : MovieBoxImage(poster),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title ?? (detailAsync.hasError ? (_isSeries ? 'Series' : 'Film') : 'Memuat...'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textWhite,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          height: 1.2,
-                        ),
-                      ),
-                      if (detail?.episodeLabel != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Season ${detail!.seasonNo} • Episode ${detail!.episodeNo}',
-                          style: const TextStyle(
-                            color: AppColors.accentViolet,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                      if ((detail?.genre ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          detail!.genre!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: muted, fontSize: 13),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          if (hasRating) ...[
-                            const Icon(Icons.star_rounded, size: 15, color: Color(0xFFFFC107)),
-                            const SizedBox(width: 3),
-                            Text(rating ?? '', style: const TextStyle(color: muted, fontSize: 12)),
-                          ],
-                          if (info.isNotEmpty) ...[
-                            if (hasRating)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 8),
-                                child: Text('•', style: TextStyle(color: muted, fontSize: 12)),
-                              ),
-                            Flexible(
-                              child: Text(
-                                info,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: muted, fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          child: PlayerTitleBlock(
+            title: title ?? (detailAsync.hasError ? (_isSeries ? 'Series' : 'Film') : 'Memuat...'),
+            meta: [
+              if (detail?.episodeLabel != null) 'S${detail!.seasonNo} • Episode ${detail!.episodeNo}',
+              if (hasRating) '★ $rating',
+              if (selected?.quality != null) selected!.quality!,
+              if (info.isNotEmpty) info,
+            ],
+            extra: detail?.genre,
           ),
         ),
 
-        // 2. Sinopsis (expandable)
-        if (synopsis.trim().isNotEmpty)
+        // 2. Tombol aksi berbentuk pil
+        SliverToBoxAdapter(
+          child: PlayerActionRow(
+            children: [
+              PlayerActionPill(
+                icon: Icons.high_quality_rounded,
+                label: 'Kualitas',
+                onTap: streams.isEmpty ? () {} : () => _openQualitySheet(streams, selected, premium ?? false),
+              ),
+              PlayerActionPill(
+                icon: caption == null ? Icons.subtitles_off_outlined : Icons.subtitles,
+                label: caps.isEmpty
+                    ? 'No Sub'
+                    : (caption == null ? 'Sub: Mati' : (_cuesLoading ? 'Memuat...' : caption.language)),
+                active: caption != null,
+                onTap: () => _openSettingsSheet(caps),
+              ),
+              PlayerActionPill(
+                icon: downloadStateIcon(download),
+                label: downloadStateLabel(download),
+                active: downloadStateHighlight(download),
+                onTap: () => _onDownloadTap(streams: streams, premium: premium, title: title, poster: poster),
+              ),
+              PlayerActionPill(
+                icon: isFavorite ? Icons.bookmark : Icons.bookmark_border,
+                label: isFavorite ? 'Tersimpan' : 'Favorit',
+                active: isFavorite,
+                onTap: () => _toggleFavorite(detail),
+              ),
+              PlayerActionPill(
+                icon: Icons.groups_rounded,
+                label: 'Nobar',
+                onTap: () => _startNobar(title, poster),
+              ),
+              PlayerActionPill(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: 'Komentar',
+                onTap: _scrollToComments,
+              ),
+              PlayerActionPill(
+                icon: Icons.share_outlined,
+                label: 'Bagikan',
+                onTap: () => _share(title),
+              ),
+              PlayerActionPill(
+                icon: Icons.flag_outlined,
+                label: 'Laporkan',
+                onTap: () => _toast('Fitur laporkan segera hadir'),
+              ),
+            ],
+          ),
+        ),
+
+        // 3. Kartu poster + sinopsis ringkas
+        if (detail != null || (poster ?? '').isNotEmpty)
+          SliverToBoxAdapter(
+            child: PlayerInfoCard(
+              poster: (poster ?? '').isEmpty ? null : MovieBoxImage(poster),
+              title: title ?? (_isSeries ? 'Series' : 'Film'),
+              subtitle: hasEpisodes
+                  ? '${episodes.length} episode'
+                  : (info.isNotEmpty ? info : (_isSeries ? 'Series' : 'Film')),
+              synopsis: synopsis,
+              expanded: _synopsisExpanded,
+              onToggleSynopsis: () => setState(() => _synopsisExpanded = !_synopsisExpanded),
+            ),
+          ),
+
+        // 3b. Episode berikutnya (series)
+        if (nextEpisode != null)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: AnimatedSize(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                alignment: Alignment.topCenter,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      synopsis,
-                      maxLines: _synopsisExpanded ? null : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: muted, fontSize: 13, height: 20 / 13),
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _synopsisExpanded = !_synopsisExpanded),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          _synopsisExpanded ? 'Sembunyikan' : 'Selengkapnya',
-                          style: const TextStyle(color: AppColors.accentViolet, fontSize: 12, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SizedBox(
+                height: 44,
+                child: FilledButton.icon(
+                  onPressed: () => widget.onMovieChange(nextEpisode.id),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                  ),
+                  icon: const Icon(Icons.skip_next_rounded),
+                  label: Text(
+                    'Putar S${nextEpisode.season} Episode ${nextEpisode.episode}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ),
           ),
 
-        // 3. Tombol donasi Trakteer
+        // 4. Tombol donasi Trakteer
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: PlayerTrakteerButton(onTap: _openTrakteer),
           ),
         ),
 
-        // 4. Baris ubin aksi (sama dengan player anime)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 22),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  MbActionTile(
-                    icon: Icons.high_quality,
-                    label: selected?.quality ?? 'Kualitas',
-                    tint: muted,
-                    onTap: streams.isEmpty ? () {} : () => _openQualitySheet(streams, selected, premium ?? false),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(
-                    icon: caption == null ? Icons.subtitles_off_outlined : Icons.subtitles,
-                    label: caps.isEmpty
-                        ? 'No Sub'
-                        : (caption == null ? 'Sub: Mati' : (_cuesLoading ? 'Memuat...' : caption.language)),
-                    tint: caption == null ? muted : AppColors.accentViolet,
-                    onTap: () => _openSettingsSheet(caps),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(
-                    icon: downloadStateIcon(download),
-                    label: downloadStateLabel(download),
-                    tint: downloadStateHighlight(download) ? AppColors.accentViolet : muted,
-                    onTap: () => _onDownloadTap(streams: streams, premium: premium, title: title, poster: poster),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(
-                    icon: isFavorite ? Icons.bookmark : Icons.bookmark_border,
-                    label: 'Favorit',
-                    tint: isFavorite ? AppColors.accentViolet : muted,
-                    onTap: () => _toggleFavorite(detail),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(
-                    icon: Icons.groups_rounded,
-                    label: 'Nobar',
-                    tint: AppColors.accentViolet,
-                    onTap: () => _startNobar(title, poster),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(icon: Icons.chat, label: 'Komentar', tint: muted, onTap: _scrollToComments),
-                  const SizedBox(width: 10),
-                  MbActionTile(
-                    icon: Icons.flag,
-                    label: 'Laporkan',
-                    tint: muted,
-                    onTap: () => _toast('Fitur laporkan segera hadir'),
-                  ),
-                  const SizedBox(width: 10),
-                  MbActionTile(icon: Icons.share, label: 'Bagikan', tint: muted, onTap: () => _share(title)),
-                ],
+        // 5. Series: tab Episode | Komentar + grid episode
+        if (hasEpisodes) ...[
+          SliverToBoxAdapter(
+            child: KeyedSubtree(
+              key: _tabsKey,
+              child: PlayerDetailTabs(
+                labels: ['Episode ${episodes.length}', 'Komentar'],
+                selected: _detailTab,
+                onSelect: (i) => setState(() => _detailTab = i),
               ),
             ),
           ),
-        ),
-
-        // 4b. Daftar episode (series). Ganti episode MENGGANTI layar, sama
-        // seperti ganti dub, jadi riwayat/download/nobar tetap per episode.
-        if ((detail?.episodes ?? const <MbEpisode>[]).isNotEmpty) ..._episodeSlivers(detail!),
+          if (_detailTab == 0) ..._episodeSlivers(detail!),
+        ] else
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
         // 5. Pilihan audio / dub (mengganti layar ke film versi itu)
         if (dubs.length > 1)
@@ -1676,7 +1610,7 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
 
         // 7. Komentar. Id memakai prefix donghua `dh:` + `mb-<id>` (format
         // yang sudah diterima server komentar).
-        if (detail != null)
+        if (detail != null && showCommentsHere)
           CommentsSliver(
             key: ValueKey('comments-mb-${widget.movieId}'),
             args: ('dh:mb-${widget.movieId}', 'dh:mb-${widget.movieId}'),
