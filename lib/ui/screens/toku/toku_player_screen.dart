@@ -613,9 +613,12 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white),
               ),
-              if (d.backupUrls.isNotEmpty) ...[
+              if (async.value!.backupUrls.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                FilledButton(onPressed: () => _openServerSheet(d), child: const Text('Pakai server cadangan')),
+                FilledButton(
+                  onPressed: () => _openServerSheet(async.value),
+                  child: const Text('Pakai server cadangan'),
+                ),
               ],
             ],
           ),
