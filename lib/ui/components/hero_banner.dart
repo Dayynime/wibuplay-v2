@@ -12,6 +12,7 @@ import '../../data/models/clan_models.dart';
 import '../../data/models/support_models.dart';
 import '../../data/models/xp_models.dart';
 import 'hero_slides.dart';
+import 'hero_toku_slide.dart';
 import 'hero_town_slide.dart';
 import 'net_image.dart';
 
@@ -42,6 +43,7 @@ class HeroBanner extends StatefulWidget {
     this.topGivers = const [],
     this.giverClanTags = const {},
     this.onGiverClick,
+    this.onTokuClick,
     this.onTownClick,
     this.onTintChanged,
   });
@@ -64,7 +66,10 @@ class HeroBanner extends StatefulWidget {
   final Map<String, String> giverClanTags;
   final VoidCallback? onGiverClick;
 
-  /// Slide promosi Zenime Town di urutan pertama (null = slide tidak ada).
+  /// Slide promosi Tokusatsu di urutan paling awal (null = slide tidak ada).
+  final VoidCallback? onTokuClick;
+
+  /// Slide promosi Zenime Town (setelah Tokusatsu; null = slide tidak ada).
   final VoidCallback? onTownClick;
 
   /// Gambar anime yang sedang tampil (untuk latar "ikut warna poster");
@@ -87,8 +92,10 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
       AnimationController(vsync: this, duration: _rotateEvery)
         ..addStatusListener(_onRotationDone);
 
-  /// Posisi slide poster anime: 1 kalau ada slide Zenime Town di depannya.
-  int get _animePage => widget.onTownClick != null ? 1 : 0;
+  /// Posisi slide poster anime: setelah slide promosi (Tokusatsu, Zenime Town).
+  int get _tokuPage => widget.onTokuClick != null ? 0 : -1;
+  int get _townPage => widget.onTownClick != null ? (_tokuPage + 1) : -1;
+  int get _animePage => (widget.onTokuClick != null ? 1 : 0) + (widget.onTownClick != null ? 1 : 0);
 
   @override
   void initState() {
@@ -187,9 +194,10 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
     final index = _animeIndex < items.length ? _animeIndex : 0;
 
     final hasLeaderboard = widget.topXp.isNotEmpty || widget.topClans.isNotEmpty;
-    // Urutan slide: Zenime Town (promosi) -> poster anime -> Top Giver ->
-    // Top Leaderboard -> Top Support.
-    final townPage = widget.onTownClick != null ? 0 : -1;
+    // Urutan slide: Tokusatsu (promosi) -> Zenime Town (promosi) -> poster
+    // anime -> Top Giver -> Top Leaderboard -> Top Support.
+    final tokuPage = _tokuPage;
+    final townPage = _townPage;
     var next = _animePage + 1;
     final giverPage = widget.topGivers.isNotEmpty ? next++ : -1;
     final lbPage = hasLeaderboard ? next++ : -1;
@@ -214,6 +222,16 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
                   itemCount: pageCount,
                   onPageChanged: _onPageChanged,
                   itemBuilder: (context, page) {
+                    if (page == tokuPage) {
+                      return _SlideHost(
+                        controller: _pager,
+                        index: page,
+                        builder: (context, active, offset) => HeroTokuSlide(
+                          active: active,
+                          onTap: widget.onTokuClick!,
+                        ),
+                      );
+                    }
                     if (page == townPage) {
                       return _SlideHost(
                         controller: _pager,
