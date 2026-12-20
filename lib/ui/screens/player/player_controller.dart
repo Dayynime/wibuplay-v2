@@ -8,6 +8,7 @@ import '../../../data/models/episode_item.dart';
 import '../../../data/models/moviebox_models.dart';
 import '../../../data/models/stream_data.dart';
 import '../../../data/repository/moviebox_repository.dart';
+import '../../../data/repository/toku_repository.dart' show tokuRepositoryProvider, tokuCleanTitle;
 import '../../../providers.dart';
 
 /// Port PlayerUiState.
@@ -90,6 +91,11 @@ class PlayerUiState {
   }
 }
 
+/// Prefix id tokusatsu (sama dengan `kTokuMoviePrefix` / `kTokuEpisodePrefix`
+/// di toku_player_screen.dart).
+const String kTokuMovieIdPrefix = 'toku_';
+const String kTokuEpisodeIdPrefix = 'toku:';
+
 /// Port PlayerViewModel. Argumen: (movieId, episodeId).
 class PlayerController
     extends AutoDisposeFamilyNotifier<PlayerUiState, (String, String)> {
@@ -124,6 +130,13 @@ class PlayerController
         episodes: [EpisodeItem(id: epId, index: '1', title: 'Film')],
         episodesLoaded: true,
       );
+    }
+    // Tokusatsu (`toku_<series>` / `toku:<slug>`): dipakai Nobar & mini player.
+    if (movieId.startsWith(kTokuMovieIdPrefix)) {
+      Future.microtask(() {
+        if (episodeId.startsWith(kTokuEpisodeIdPrefix)) loadEpisodeStream(episodeId);
+      });
+      return PlayerUiState(movieId: movieId, currentEpisodeId: episodeId);
     }
     Future.microtask(() {
       _loadAnimeInfo();
@@ -206,6 +219,61 @@ class PlayerController
     }
   }
 
+  /// Link tokusatsu (stream.php MP4) + info judul + daftar episode series.
+  Future<void> _loadTokuStream(String episodeId) async {
+    final slug = episodeId.substring(kTokuEpisodeIdPrefix.length);
+    final repo = ref.read(repositoryProvider);
+    final resumeMs = repo.historyForEpisode(episodeId)?.playbackPositionMs ?? 0;
+    final toku = ref.read(tokuRepositoryProvider);
+    try {
+      final d = await toku.episode(slug);
+      final ep = EpisodeItem(id: episodeId, index: d.episodeLabel ?? '1', title: tokuCleanTitle(d.title));
+      final url = d.streamUrl;
+      if (url == null) {
+        _update((s) => s.copyWith(isLoadingStream: false, streamError: () => 'Server utama belum tersedia untuk video ini'));
+        return;
+      }
+      final server = StreamServer(link: url, quality: 'SD', type: 'toku', name: 'Server Utama');
+      _update((s) => s.copyWith(
+            anime: AnimeItem(
+              id: s.movieId,
+              title: tokuCleanTitle(d.seriesName ?? d.title),
+              synopsis: d.source,
+              type: 'Tokusatsu',
+              imagePoster: d.poster,
+              imageCover: d.poster,
+            ),
+            streamData: StreamData(episode: ep, server: [server]),
+            selectedServer: () => server,
+            isLoadingStream: false,
+            resumePositionMs: resumeMs,
+          ));
+      // Daftar episode series (sekali saja).
+      if (!state.episodesLoaded) {
+        var eps = <EpisodeItem>[ep];
+        final seriesSlug = d.seriesSlug;
+        if (seriesSlug != null) {
+          try {
+            final cat = await toku.categoryBySlug(seriesSlug);
+            if (cat != null) {
+              final posts = await toku.seriesPosts(cat.id);
+              final list = [
+                for (final p in posts)
+                  if (p.episodeNum != null)
+                    EpisodeItem(id: '$kTokuEpisodeIdPrefix${p.slug}', index: p.episodeLabel, title: p.shortTitle),
+              ];
+              if (list.isNotEmpty) eps = list;
+            }
+          } catch (_) {}
+        }
+        _update((s) => s.copyWith(episodes: eps, episodesLoaded: true, hasMoreEpisodes: false));
+      }
+    } catch (e) {
+      final msg = errorMessage(e, 'Gagal memuat video tokusatsu');
+      _update((s) => s.copyWith(isLoadingStream: false, streamError: () => msg));
+    }
+  }
+
   Future<void> _loadEpisodes() async {
     try {
       final eps = await ref.read(repositoryProvider).getMovieEpisodes(state.movieId, page: 0);
@@ -234,7 +302,7 @@ class PlayerController
   /// Halaman kosong / isinya duplikat semua = sudah habis.
   Future<void> loadMoreEpisodes() async {
     if (_fetchingMoreEpisodes || !state.hasMoreEpisodes || state.episodes.isEmpty) return;
-    if (isMbMovieId(state.movieId)) return;
+    if (isMbMovieId(state.movieId) || state.movieId.startsWith(kTokuMovieIdPrefix)) return;
     final page = _episodeNextPage;
     _fetchingMoreEpisodes = true;
     _update((s) => s.copyWith(isLoadingMoreEpisodes: true));
@@ -276,6 +344,10 @@ class PlayerController
 
     if (isMbEpisodeId(episodeId)) {
       await _loadFilmStream(episodeId);
+      return;
+    }
+    if (episodeId.startsWith(kTokuEpisodeIdPrefix)) {
+      await _loadTokuStream(episodeId);
       return;
     }
 
@@ -391,6 +463,7 @@ class PlayerController
     final status = (anime?.status ?? '').toLowerCase();
     final sd = s.streamData;
     if (!isMbMovieId(s.movieId) &&
+        !s.movieId.startsWith(kTokuMovieIdPrefix) &&
         status.isNotEmpty &&
         !status.contains('ongoing') &&
         sd != null &&

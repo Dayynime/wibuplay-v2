@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -138,6 +139,21 @@ class TokuEpisodeDetail {
     this.streamUrl,
     this.backupUrls = const [],
   });
+
+  TokuEpisodeDetail withStream(String? stream, List<String> backups) => TokuEpisodeDetail(
+        slug: slug,
+        title: title,
+        poster: poster,
+        rating: rating,
+        year: year,
+        seriesSlug: seriesSlug,
+        seriesName: seriesName,
+        genres: genres,
+        source: source,
+        related: related,
+        streamUrl: stream,
+        backupUrls: backups,
+      );
 
   final String slug;
   final String title;
@@ -413,8 +429,61 @@ class TokuRepository {
     'uncategorized',
   };
 
-  /// Detail episode + link video (rantai player). [slug] = slug postingan.
-  Future<TokuEpisodeDetail> episode(String slug) async {
+  // Cache episode: info halaman (tanpa batas waktu selama app hidup) dan
+  // link video (token player berlaku ~2 jam, dipakai ulang maks 90 menit).
+  final Map<String, TokuEpisodeDetail> _infoCache = {};
+  final Map<String, String?> _xUrlCache = {};
+  final Map<String, Future<TokuEpisodeDetail>> _infoInflight = {};
+  final Map<String, (DateTime, TokuEpisodeDetail)> _fullCache = {};
+  final Map<String, Future<TokuEpisodeDetail>> _fullInflight = {};
+  static const _streamTtl = Duration(minutes: 90);
+
+  /// Info episode dari halaman saja (judul, poster, series, rekomendasi),
+  /// tanpa link video. Cepat (1 request) supaya layar bisa langsung terisi.
+  Future<TokuEpisodeDetail> episodeInfo(String slug) {
+    final hit = _infoCache[slug];
+    if (hit != null) return Future.value(hit);
+    return _infoInflight[slug] ??= _fetchInfo(slug).whenComplete(() => _infoInflight.remove(slug));
+  }
+
+  /// Info + link video (rantai player). [slug] = slug postingan.
+  Future<TokuEpisodeDetail> episode(String slug) {
+    final hit = _fullCache[slug];
+    if (hit != null && DateTime.now().difference(hit.$1) < _streamTtl) return Future.value(hit.$2);
+    return _fullInflight[slug] ??= _fetchFull(slug).whenComplete(() => _fullInflight.remove(slug));
+  }
+
+  /// Siapkan link episode di belakang layar (mis. episode berikutnya).
+  void prefetch(String slug) {
+    unawaited(episode(slug).then((_) {}, onError: (_) {}));
+  }
+
+  /// Buang cache link (dipakai tombol "Muat ulang" / link kedaluwarsa).
+  void forgetStream(String slug) {
+    _fullCache.remove(slug);
+    _infoCache.remove(slug);
+    _xUrlCache.remove(slug);
+  }
+
+  Future<TokuEpisodeDetail> _fetchFull(String slug) async {
+    final info = await episodeInfo(slug);
+    String? stream;
+    final backups = <String>[];
+    final xUrl = _xUrlCache[slug];
+    if (xUrl != null) {
+      final x = await _html(xUrl, referer: '${TokuNetwork.base}/');
+      final pUrl = _pSrcRe.firstMatch(x)?.group(1)?.replaceAll('&amp;', '&');
+      // Beberapa versi player langsung memuat stream di /x/.
+      final first = pUrl == null ? x : await _html(pUrl, referer: '${TokuNetwork.playerBase}/');
+      stream = _streamRe.firstMatch(first)?.group(0);
+      backups.addAll(_driveRe.allMatches(first).map((m) => m.group(0)!).toSet());
+    }
+    final full = info.withStream(stream, backups);
+    if (stream != null) _fullCache[slug] = (DateTime.now(), full);
+    return full;
+  }
+
+  Future<TokuEpisodeDetail> _fetchInfo(String slug) async {
     final page = await _html('/$slug/');
     final title = _unescape(_h1Re.firstMatch(page)?.group(1) ?? slug);
     final poster = _fullImage(_posterRe.firstMatch(page)?.group(1) ?? '');
@@ -448,23 +517,16 @@ class TokuRepository {
     ];
 
     // Rantai player: data-embed (base64 iframe) -> /x/ -> /p/ -> stream.php.
-    String? stream;
-    final backups = <String>[];
+    // Di sini cukup ambil alamat /x/; sisanya di _fetchFull.
     final embed = _embedRe.firstMatch(page)?.group(1);
+    String? xUrl;
     if (embed != null) {
       final iframe = utf8.decode(base64.decode(embed), allowMalformed: true);
-      final xUrl = _iframeSrcRe.firstMatch(iframe)?.group(1)?.replaceAll('&amp;', '&');
-      if (xUrl != null) {
-        final x = await _html(xUrl, referer: '${TokuNetwork.base}/');
-        final pUrl = _pSrcRe.firstMatch(x)?.group(1)?.replaceAll('&amp;', '&');
-        // Beberapa versi player langsung memuat stream di /x/.
-        final first = pUrl == null ? x : await _html(pUrl, referer: '${TokuNetwork.playerBase}/');
-        stream = _streamRe.firstMatch(first)?.group(0);
-        backups.addAll(_driveRe.allMatches(first).map((m) => m.group(0)!).toSet());
-      }
+      xUrl = _iframeSrcRe.firstMatch(iframe)?.group(1)?.replaceAll('&amp;', '&');
     }
+    _xUrlCache[slug] = xUrl;
 
-    return TokuEpisodeDetail(
+    final info = TokuEpisodeDetail(
       slug: slug,
       title: title,
       poster: poster,
@@ -475,9 +537,9 @@ class TokuRepository {
       genres: genres,
       source: source.isEmpty ? null : source,
       related: related,
-      streamUrl: stream,
-      backupUrls: backups,
     );
+    _infoCache[slug] = info;
+    return info;
   }
 }
 
@@ -500,6 +562,11 @@ final tokuCoverProvider = FutureProvider.family<String, int>(
 
 final tokuSeriesPostsProvider = FutureProvider.autoDispose.family<List<TokuPost>, int>(
   (ref, id) => ref.watch(tokuRepositoryProvider).seriesPosts(id),
+);
+
+/// Info episode tanpa link video (1 request, untuk mengisi layar duluan).
+final tokuEpisodeInfoProvider = FutureProvider.autoDispose.family<TokuEpisodeDetail, String>(
+  (ref, slug) => ref.watch(tokuRepositoryProvider).episodeInfo(slug),
 );
 
 /// Detail episode (link video). autoDispose: token player cuma ~2 jam.

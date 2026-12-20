@@ -15,12 +15,14 @@ import '../../../core/watch_xp_gate.dart';
 import '../../../data/models/comment_models.dart';
 import '../../../data/models/stream_data.dart';
 import '../../../data/repository/anime_repository.dart';
+import '../../../data/repository/nobar_repository.dart' show NobarException;
 import '../../../data/repository/toku_repository.dart';
 import '../../../providers.dart';
 import '../../components/common_components.dart';
 import '../../components/net_image.dart';
 import '../../glass/glass.dart';
 import '../comments/comments_section.dart';
+import '../nobar/nobar_lobby_screen.dart' show openNobarRoom;
 import '../player/player_gestures.dart';
 import '../player/player_screen.dart';
 import '../player/player_settings_sheet.dart';
@@ -77,6 +79,13 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
   double _speed = 1.0;
   int _detailTab = 0;
   int _tickCount = 0;
+  bool _creatingNobar = false;
+
+  /// Episode berikutnya (untuk prefetch link).
+  String? _nextSlug;
+
+  /// true saat pindah ke Nobar: jangan memuat video lagi.
+  bool _leaving = false;
 
   Timer? _hideTimer;
   Timer? _tick;
@@ -179,6 +188,9 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
       if (_speed != 1.0) await vc.setPlaybackSpeed(_speed);
       _onVideo();
       setState(() {});
+      // Siapkan link episode berikutnya supaya pindah episode langsung jalan.
+      final next = _nextSlug;
+      if (next != null) ref.read(tokuRepositoryProvider).prefetch(next);
     } catch (e) {
       if (!mounted || _vc != vc) return;
       final desc = vc.value.errorDescription ?? '$e';
@@ -208,6 +220,8 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     _loadedUrl = null;
     _decoderRetries = 0;
     setState(() => _playerError = false);
+    ref.read(tokuRepositoryProvider).forgetStream(widget.slug);
+    ref.invalidate(tokuEpisodeInfoProvider(widget.slug));
     ref.invalidate(tokuEpisodeProvider(widget.slug));
   }
 
@@ -462,6 +476,49 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     );
   }
 
+  /// Bikin room Nobar dari episode ini, lalu pindah ke layar Nobar
+  /// (player ini ditutup supaya cuma satu video yang jalan).
+  Future<void> _startNobar(TokuEpisodeDetail? d) async {
+    final movieId = _histMovieId;
+    if (d == null || movieId == null || d.streamUrl == null) {
+      _toast('Tunggu video termuat dulu');
+      return;
+    }
+    if (_creatingNobar) return;
+    _creatingNobar = true;
+    _toast('Membuat room nobar…');
+    try {
+      final vc = _vc;
+      final pos = vc != null && vc.value.isInitialized ? vc.value.position.inMilliseconds : 0;
+      final ep = d.episodeLabel;
+      final room = await ref.read(nobarRepositoryProvider).create(
+            movieId: movieId,
+            episodeId: _histEpisodeId,
+            movieTitle: ep == null ? _histTitle : '$_histTitle • Episode $ep',
+            posterUrl: d.poster.isEmpty ? null : d.poster,
+            positionMs: pos,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _saveHistory();
+      final old = _vc;
+      _vc = null;
+      _leaving = true;
+      old?.removeListener(_onVideo);
+      await old?.pause();
+      await old?.dispose();
+      WakelockPlus.disable();
+      if (mounted) setState(() {});
+      if (mounted) await openNobarRoom(context, room, replace: true);
+    } on NobarException catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (_) {
+      if (mounted) _toast('Gagal membuat room nobar');
+    } finally {
+      _creatingNobar = false;
+    }
+  }
+
   void _scrollToComments() {
     if (_detailTab != 1) setState(() => _detailTab = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -484,14 +541,16 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
 
   @override
   Widget build(BuildContext context) {
+    // Info halaman (1 request) tampil duluan; link video menyusul.
+    final info = ref.watch(tokuEpisodeInfoProvider(widget.slug)).valueOrNull;
     final async = ref.watch(tokuEpisodeProvider(widget.slug));
-    final d = async.valueOrNull;
+    final d = async.valueOrNull ?? info;
     final seriesAsync = d?.seriesSlug == null ? null : ref.watch(tokuEpisodesBySlugProvider(d!.seriesSlug!));
     final episodes = (seriesAsync?.valueOrNull ?? const <TokuPost>[]).where((p) => p.episodeNum != null).toList();
 
     // Mulai putar begitu link siap.
-    final url = d?.streamUrl;
-    if (url != null && url != _loadedUrl) {
+    final url = async.valueOrNull?.streamUrl;
+    if (url != null && url != _loadedUrl && !_leaving) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadUrl(url));
     }
 
@@ -505,6 +564,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     final idx = episodes.indexWhere((e) => e.slug == widget.slug);
     final prev = idx > 0 ? episodes[idx - 1].slug : null;
     final next = (idx >= 0 && idx + 1 < episodes.length) ? episodes[idx + 1].slug : null;
+    _nextSlug = next;
 
     final videoArea = _videoArea(async, d, prev, next);
 
@@ -541,7 +601,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
         message: errorMessage(async.error!, 'Gagal mengambil video.'),
         onRetry: _reload,
       );
-    } else if (d != null && d.streamUrl == null) {
+    } else if (async.hasValue && async.value!.streamUrl == null) {
       body = Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -566,7 +626,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     } else {
       body = _player(d, prev, next);
     }
-    final ready = _vc != null && d?.streamUrl != null;
+    final ready = _vc != null && async.valueOrNull?.streamUrl != null;
     return ColoredBox(
       color: Colors.black,
       child: Stack(
@@ -746,6 +806,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
         SliverToBoxAdapter(
           child: PlayerActionRow(
             children: [
+              PlayerActionPill(icon: Icons.groups_rounded, label: 'Nobar', onTap: () => _startNobar(d)),
               PlayerActionPill(icon: Icons.dns_rounded, label: 'Server', onTap: () => _openServerSheet(d)),
               PlayerActionPill(
                 icon: Icons.chat_bubble_outline_rounded,

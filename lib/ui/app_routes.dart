@@ -154,6 +154,10 @@ void openPlayerFromMini(String movieId, String episodeId) {
     _pushMovieBoxPlayer(nav, episodeId.substring(kMovieBoxPrefix.length));
     return;
   }
+  if (episodeId.startsWith(kTokuEpisodePrefix)) {
+    _pushTokuPlayer(nav, episodeId.substring(kTokuEpisodePrefix.length));
+    return;
+  }
   _pushPlayer(nav, movieId, episodeId);
 }
 

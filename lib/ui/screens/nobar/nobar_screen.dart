@@ -19,6 +19,7 @@ import '../../../data/models/nobar_models.dart';
 import '../../../data/models/stream_data.dart';
 import '../../../data/realtime/chess_realtime_client.dart';
 import '../../../data/repository/moviebox_repository.dart';
+import '../../../data/repository/toku_repository.dart' show TokuNetwork;
 import '../../../data/repository/nobar_repository.dart';
 import '../../../data/voice/nobar_voice.dart';
 import '../../../providers.dart';
@@ -466,7 +467,7 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   /// null = belum bisa diputuskan (status Premium / daftar episode belum siap).
   bool? _episodeLocked(PlayerUiState ui) {
     // Film tidak punya kunci episode (yang dikunci hanya kualitas > 480p).
-    if (isMbMovieId(ui.movieId)) return false;
+    if (isMbMovieId(ui.movieId) || ui.movieId.startsWith(kTokuMovieIdPrefix)) return false;
     final premium = ref.read(myPremiumProvider);
     if (premium.valueOrNull == true) return false;
     if (!(premium.hasValue || premium.hasError) || !ui.episodesLoaded) return null;
@@ -545,7 +546,9 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
               Uri.parse(link),
               // Film MovieBox butuh header CDN (Cookie / Referer); anime pakai
               // Referer Animein (CDN storages.animein.net menolak tanpa Referer).
-              httpHeaders: MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link),
+              httpHeaders: TokuNetwork.isTokuHost(link)
+                  ? TokuNetwork.streamHeaders
+                  : (MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link)),
               startAt: startAt,
               decoderLevel: _decoderLevel,
             );

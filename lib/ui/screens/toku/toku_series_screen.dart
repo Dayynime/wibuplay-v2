@@ -53,6 +53,8 @@ class TokuSeriesScreen extends ConsumerWidget {
               if (h.episodeId.startsWith(kTokuEpisodePrefix)) h.episodeId,
           };
           final first = eps.isNotEmpty ? eps.first : (posts.isNotEmpty ? posts.first : null);
+          // Siapkan link episode tombol "Mulai" supaya langsung jalan saat ditekan.
+          if (first != null) ref.read(tokuRepositoryProvider).prefetch(first.slug);
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
