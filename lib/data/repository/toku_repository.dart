@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -429,44 +428,14 @@ class TokuRepository {
     'uncategorized',
   };
 
-  // Cache episode: info halaman (tanpa batas waktu selama app hidup) dan
-  // link video (token player berlaku ~2 jam, dipakai ulang maks 90 menit).
-  final Map<String, TokuEpisodeDetail> _infoCache = {};
+  /// Detail episode + link video (rantai player). [slug] = slug postingan.
+  Future<TokuEpisodeDetail> episode(String slug) => _fetchFull(slug);
+
+  /// Alamat player /x/ per slug (diisi saat halaman episode dibaca).
   final Map<String, String?> _xUrlCache = {};
-  final Map<String, Future<TokuEpisodeDetail>> _infoInflight = {};
-  final Map<String, (DateTime, TokuEpisodeDetail)> _fullCache = {};
-  final Map<String, Future<TokuEpisodeDetail>> _fullInflight = {};
-  static const _streamTtl = Duration(minutes: 90);
-
-  /// Info episode dari halaman saja (judul, poster, series, rekomendasi),
-  /// tanpa link video. Cepat (1 request) supaya layar bisa langsung terisi.
-  Future<TokuEpisodeDetail> episodeInfo(String slug) {
-    final hit = _infoCache[slug];
-    if (hit != null) return Future.value(hit);
-    return _infoInflight[slug] ??= _fetchInfo(slug).whenComplete(() => _infoInflight.remove(slug));
-  }
-
-  /// Info + link video (rantai player). [slug] = slug postingan.
-  Future<TokuEpisodeDetail> episode(String slug) {
-    final hit = _fullCache[slug];
-    if (hit != null && DateTime.now().difference(hit.$1) < _streamTtl) return Future.value(hit.$2);
-    return _fullInflight[slug] ??= _fetchFull(slug).whenComplete(() => _fullInflight.remove(slug));
-  }
-
-  /// Siapkan link episode di belakang layar (mis. episode berikutnya).
-  void prefetch(String slug) {
-    unawaited(episode(slug).then((_) {}, onError: (_) {}));
-  }
-
-  /// Buang cache link (dipakai tombol "Muat ulang" / link kedaluwarsa).
-  void forgetStream(String slug) {
-    _fullCache.remove(slug);
-    _infoCache.remove(slug);
-    _xUrlCache.remove(slug);
-  }
 
   Future<TokuEpisodeDetail> _fetchFull(String slug) async {
-    final info = await episodeInfo(slug);
+    final info = await _fetchInfo(slug);
     String? stream;
     final backups = <String>[];
     final xUrl = _xUrlCache[slug];
@@ -478,9 +447,7 @@ class TokuRepository {
       stream = _streamRe.firstMatch(first)?.group(0);
       backups.addAll(_driveRe.allMatches(first).map((m) => m.group(0)!).toSet());
     }
-    final full = info.withStream(stream, backups);
-    if (stream != null) _fullCache[slug] = (DateTime.now(), full);
-    return full;
+    return info.withStream(stream, backups);
   }
 
   Future<TokuEpisodeDetail> _fetchInfo(String slug) async {
@@ -538,7 +505,6 @@ class TokuRepository {
       source: source.isEmpty ? null : source,
       related: related,
     );
-    _infoCache[slug] = info;
     return info;
   }
 }
@@ -562,11 +528,6 @@ final tokuCoverProvider = FutureProvider.family<String, int>(
 
 final tokuSeriesPostsProvider = FutureProvider.autoDispose.family<List<TokuPost>, int>(
   (ref, id) => ref.watch(tokuRepositoryProvider).seriesPosts(id),
-);
-
-/// Info episode tanpa link video (1 request, untuk mengisi layar duluan).
-final tokuEpisodeInfoProvider = FutureProvider.autoDispose.family<TokuEpisodeDetail, String>(
-  (ref, slug) => ref.watch(tokuRepositoryProvider).episodeInfo(slug),
 );
 
 /// Detail episode (link video). autoDispose: token player cuma ~2 jam.

@@ -81,9 +81,6 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
   int _tickCount = 0;
   bool _creatingNobar = false;
 
-  /// Episode berikutnya (untuk prefetch link).
-  String? _nextSlug;
-
   /// true saat pindah ke Nobar: jangan memuat video lagi.
   bool _leaving = false;
 
@@ -188,9 +185,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
       if (_speed != 1.0) await vc.setPlaybackSpeed(_speed);
       _onVideo();
       setState(() {});
-      // Siapkan link episode berikutnya supaya pindah episode langsung jalan.
-      final next = _nextSlug;
-      if (next != null) ref.read(tokuRepositoryProvider).prefetch(next);
+
     } catch (e) {
       if (!mounted || _vc != vc) return;
       final desc = vc.value.errorDescription ?? '$e';
@@ -220,8 +215,6 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     _loadedUrl = null;
     _decoderRetries = 0;
     setState(() => _playerError = false);
-    ref.read(tokuRepositoryProvider).forgetStream(widget.slug);
-    ref.invalidate(tokuEpisodeInfoProvider(widget.slug));
     ref.invalidate(tokuEpisodeProvider(widget.slug));
   }
 
@@ -541,10 +534,8 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
 
   @override
   Widget build(BuildContext context) {
-    // Info halaman (1 request) tampil duluan; link video menyusul.
-    final info = ref.watch(tokuEpisodeInfoProvider(widget.slug)).valueOrNull;
     final async = ref.watch(tokuEpisodeProvider(widget.slug));
-    final d = async.valueOrNull ?? info;
+    final d = async.valueOrNull;
     final seriesAsync = d?.seriesSlug == null ? null : ref.watch(tokuEpisodesBySlugProvider(d!.seriesSlug!));
     final episodes = (seriesAsync?.valueOrNull ?? const <TokuPost>[]).where((p) => p.episodeNum != null).toList();
 
@@ -564,7 +555,6 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     final idx = episodes.indexWhere((e) => e.slug == widget.slug);
     final prev = idx > 0 ? episodes[idx - 1].slug : null;
     final next = (idx >= 0 && idx + 1 < episodes.length) ? episodes[idx + 1].slug : null;
-    _nextSlug = next;
 
     final videoArea = _videoArea(async, d, prev, next);
 
