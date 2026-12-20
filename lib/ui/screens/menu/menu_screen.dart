@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/account_models.dart' show formatZCoin;
 import '../../../providers.dart';
+import '../../../data/repository/toku_repository.dart' show TokuFranchise;
 import '../../app_routes.dart';
+import '../../components/net_image.dart';
 import '../library/library_screens.dart';
 import '../achievement/achievement_screen.dart';
 import '../store/coin_screen.dart';
@@ -42,7 +44,13 @@ class MenuScreen extends ConsumerWidget {
       _MenuItem('Decor', Icons.auto_awesome_rounded, 290, () => push(const ZenimeDecorationScreen())),
       _MenuItem('Donghua', Icons.live_tv_rounded, 18, () => openDonghua(context)),
       _MenuItem('Film', Icons.movie_rounded, 240, () => openMovieBox(context)),
-      _MenuItem('Tokusatsu', Icons.bolt_rounded, 0, () => openToku(context)),
+      _MenuItem(
+        'Tokusatsu',
+        Icons.bolt_rounded,
+        0,
+        () => openToku(context),
+        imageUrl: TokuFranchise.all.first.icon,
+      ),
       _MenuItem('Komik', Icons.menu_book_rounded, 200, () => openComic(context)),
       _MenuItem('Riwayat', Icons.history_rounded, 150, () => push(const HistoryScreen())),
       _MenuItem('Favorit', Icons.favorite_rounded, 300, () => push(const FavoritesScreen())),
@@ -117,10 +125,13 @@ class MenuScreen extends ConsumerWidget {
 }
 
 class _MenuItem {
-  const _MenuItem(this.label, this.icon, this.hue, this.onTap);
+  const _MenuItem(this.label, this.icon, this.hue, this.onTap, {this.imageUrl});
 
   final String label;
   final IconData icon;
+
+  /// Gambar pengganti ikon (mis. ikon chibi Tokusatsu dari situs sumber).
+  final String? imageUrl;
 
   /// Rona warna (0..360) seperti preview: latar hsl(h 70% 55% / .16),
   /// ikon hsl(h 90% 72%).
@@ -146,8 +157,11 @@ class _MenuIcon extends StatelessWidget {
           Container(
             width: 52,
             height: 52,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(17)),
-            child: Icon(item.icon, color: fg, size: 24),
+            child: item.imageUrl == null
+                ? Icon(item.icon, color: fg, size: 24)
+                : NetImage(item.imageUrl!, fit: BoxFit.cover),
           ),
           const SizedBox(height: 7),
           Text(
