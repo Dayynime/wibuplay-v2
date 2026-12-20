@@ -42,6 +42,7 @@ class MenuScreen extends ConsumerWidget {
       _MenuItem('Decor', Icons.auto_awesome_rounded, 290, () => push(const ZenimeDecorationScreen())),
       _MenuItem('Donghua', Icons.live_tv_rounded, 18, () => openDonghua(context)),
       _MenuItem('Film', Icons.movie_rounded, 240, () => openMovieBox(context)),
+      _MenuItem('Tokusatsu', Icons.bolt_rounded, 0, () => openToku(context)),
       _MenuItem('Komik', Icons.menu_book_rounded, 200, () => openComic(context)),
       _MenuItem('Riwayat', Icons.history_rounded, 150, () => push(const HistoryScreen())),
       _MenuItem('Favorit', Icons.favorite_rounded, 300, () => push(const FavoritesScreen())),

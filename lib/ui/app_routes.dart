@@ -22,6 +22,10 @@ import 'screens/donghua/donghua_premium_gate.dart';
 import 'screens/donghua/donghua_screen.dart';
 import 'screens/moviebox/moviebox_player_screen.dart';
 import 'screens/moviebox/moviebox_screen.dart';
+import 'screens/toku/toku_player_screen.dart';
+import 'screens/toku/toku_screen.dart';
+import 'screens/toku/toku_series_screen.dart';
+import '../data/repository/toku_repository.dart' show TokuCategory, tokuRepositoryProvider;
 import 'screens/player/player_screen.dart';
 import 'screens/store/coin_screen.dart';
 import 'screens/store/premium_screen.dart';
@@ -131,6 +135,11 @@ void openPlayer(BuildContext context, String movieId, String episodeId) {
   // Film MovieBox (riwayat / download): `moviebox:<id>`.
   if (episodeId.startsWith(kMovieBoxPrefix)) {
     _pushMovieBoxPlayer(nav, episodeId.substring(kMovieBoxPrefix.length));
+    return;
+  }
+  // Tokusatsu (riwayat): `toku:<slug>`.
+  if (episodeId.startsWith(kTokuEpisodePrefix)) {
+    _pushTokuPlayer(nav, episodeId.substring(kTokuEpisodePrefix.length));
     return;
   }
   _pushPlayer(nav, movieId, episodeId);
@@ -296,6 +305,58 @@ void openMovieBox(BuildContext context) {
       ),
     ),
   );
+}
+
+// ---------------------------------------------------------------- Tokusatsu
+
+/// Halaman daftar Tokusatsu (dari tab Menu).
+void openToku(BuildContext context) {
+  final nav = Navigator.of(context);
+  nav.push(
+    fadeRoute(
+      TokuScreen(
+        onBackClick: () => nav.maybePop(),
+        onPostClick: (slug) => _pushTokuPlayer(nav, slug),
+        onSeriesClick: (cat) => _pushTokuSeries(nav, cat),
+      ),
+    ),
+  );
+}
+
+void _pushTokuSeries(NavigatorState nav, TokuCategory cat) {
+  nav.push(
+    fadeRoute(
+      TokuSeriesScreen(
+        category: cat,
+        onBackClick: () => nav.maybePop(),
+        onPostClick: (slug) => _pushTokuPlayer(nav, slug),
+      ),
+    ),
+  );
+}
+
+/// Buka series dari slug kategori (mis. dari kartu di player).
+Future<void> _openTokuSeriesBySlug(NavigatorState nav, String slug) async {
+  final container = ProviderScope.containerOf(nav.context, listen: false);
+  final cat = await container.read(tokuRepositoryProvider).categoryBySlug(slug);
+  if (cat != null && nav.mounted) _pushTokuSeries(nav, cat);
+}
+
+/// Player tokusatsu. Ganti episode MENGGANTI layar (tidak menumpuk).
+void _pushTokuPlayer(NavigatorState nav, String slug, {bool replace = false}) {
+  final route = fadeRoute<void>(
+    TokuPlayerScreen(
+      slug: slug,
+      onBackClick: () => nav.maybePop(),
+      onEpisodeChange: (next) => _pushTokuPlayer(nav, next, replace: true),
+      onSeriesClick: (s) => unawaited(_openTokuSeriesBySlug(nav, s)),
+    ),
+  );
+  if (replace) {
+    nav.pushReplacement(route);
+  } else {
+    nav.push(route);
+  }
 }
 
 /// Halaman beli Premium.

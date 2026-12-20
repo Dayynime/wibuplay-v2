@@ -7,6 +7,7 @@ import '../../core/lite_mode.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/api/anichin_network.dart';
 import '../../data/api/moviebox_network.dart';
+import '../../data/repository/toku_repository.dart' show TokuNetwork;
 import 'shimmer.dart';
 
 /// Header yang sama dengan request API (Referer + User-Agent browser).
@@ -45,6 +46,8 @@ class NetImage extends StatelessWidget {
     }
     // Poster film MovieBox (riwayat / download): tanpa Referer API anime.
     if (host.endsWith('aoneroom.com')) return MovieBoxNetwork.imageHeaders;
+    // Poster tokusatsuindo (WordPress): cukup User-Agent biasa.
+    if (host.contains('tokusatsuindo')) return TokuNetwork.imageHeaders;
     return netImageHeaders;
   }
 
