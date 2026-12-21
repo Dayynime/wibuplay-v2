@@ -971,6 +971,8 @@ class _ManualPaymentScreenState extends State<ManualPaymentScreen> {
 
   Widget _body() {
     switch (_phase) {
+      // Layar manual tidak punya langkah pilih metode.
+      case _Phase.pick:
       case _Phase.loading:
         return const Center(child: CircularProgressIndicator());
       case _Phase.error:
