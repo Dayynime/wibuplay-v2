@@ -8,8 +8,9 @@ import 'package:dio/dio.dart';
 /// beli-premium & bayar-manual. App tidak memegang service key: validasi kode
 /// akun, paket, rate limit, dan saklar metode bayar tetap di server store.
 ///
-///   QRIS otomatis (Aulaa) : POST /payment/create  -> reference_id
-///                           GET  /api/payment/detail/<ref> -> checkout_url / qr_image
+///   QRIS otomatis         : POST /payment/create (ZCoin: /coin-payment/create)
+///                           GET  /api/payment/detail/<ref> (ZCoin: /api/coin-payment/detail)
+///                           metode: QRIS_AULAA | QRIS_BUATQRIS | QRIS_KLIKQRIS
 ///   QRIS manual           : POST /api/manual-payment/create -> claim_id
 ///                           POST /api/manual-payment/upload-proof (base64)
 ///   Status (keduanya)     : GET  /api/payment/status/<ref>
@@ -71,19 +72,47 @@ class StorePaymentRepository {
     try {
       final res = await _dio.get<dynamic>('api/payment-options');
       final d = _map(res.data);
-      return (auto: d['auto'] != false && d['aulaa'] != false, manual: d['manual'] != false);
+      // "auto" di store = minimal satu gateway QRIS otomatis hidup (Aulaa,
+      // BuatQris, atau KlikQRIS). Pilihan per gateway ada di [qrisMethods].
+      return (auto: d['auto'] != false, manual: d['manual'] != false);
     } catch (_) {
       // Sama seperti store (fail-open): kalau gagal dicek, tampilkan saja.
       return (auto: true, manual: true);
     }
   }
 
-  /// Buat tagihan QRIS otomatis (Aulaa). Return reference_id.
-  Future<String> createQris({required String zenimeCode, required String packageId}) async {
+  /// Kode metode QRIS otomatis yang sedang aktif di store (GET
+  /// /api/payment-methods), mis. {QRIS_AULAA, QRIS_BUATQRIS, QRIS_KLIKQRIS}.
+  /// null = gagal dicek (tampilkan semua; server tetap menolak yang mati).
+  Future<Set<String>?> qrisMethods() async {
+    try {
+      final res = await _dio.get<dynamic>('api/payment-methods');
+      final d = _map(res.data);
+      final list = d['methods'];
+      if (list is! List) return null;
+      return {
+        for (final m in list)
+          if (m is Map && m['code'] is String) m['code'] as String,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Buat tagihan QRIS otomatis lewat gateway [method] (QRIS_AULAA,
+  /// QRIS_BUATQRIS, QRIS_KLIKQRIS). Return reference_id.
+  ///
+  /// [coin] = top up ZCoin (endpoint coin-payment), bukan Premium.
+  Future<String> createQris({
+    required String zenimeCode,
+    required String packageId,
+    String method = 'QRIS_AULAA',
+    bool coin = false,
+  }) async {
     try {
       final res = await _dio.post<dynamic>(
-        'payment/create',
-        data: {'zenime_code': zenimeCode, 'package_id': packageId, 'method': 'QRIS_AULAA'},
+        coin ? 'coin-payment/create' : 'payment/create',
+        data: {'zenime_code': zenimeCode, 'package_id': packageId, 'method': method},
       );
       final d = _map(res.data);
       final ref = d['reference_id'];
@@ -118,9 +147,10 @@ class StorePaymentRepository {
     }
   }
 
-  Future<StorePaymentDetail> detail(String referenceId) async {
+  Future<StorePaymentDetail> detail(String referenceId, {bool coin = false}) async {
     try {
-      final res = await _dio.get<dynamic>('api/payment/detail/${Uri.encodeComponent(referenceId)}');
+      final path = coin ? 'api/coin-payment/detail' : 'api/payment/detail';
+      final res = await _dio.get<dynamic>('$path/${Uri.encodeComponent(referenceId)}');
       final d = _map(res.data);
       if (d['ok'] != true) {
         throw StorePaymentException((d['message'] as String?) ?? 'Gagal memuat detail pembayaran');
@@ -134,8 +164,9 @@ class StorePaymentRepository {
   }
 
   /// Status terbaru (huruf kecil): pending | paid | berhasil | expired | failed | gagal.
-  Future<String> status(String referenceId) async {
-    final res = await _dio.get<dynamic>('api/payment/status/${Uri.encodeComponent(referenceId)}');
+  Future<String> status(String referenceId, {bool coin = false}) async {
+    final path = coin ? 'api/coin-payment/status' : 'api/payment/status';
+    final res = await _dio.get<dynamic>('$path/${Uri.encodeComponent(referenceId)}');
     final d = _map(res.data);
     return '${d['status'] ?? 'pending'}'.toLowerCase();
   }

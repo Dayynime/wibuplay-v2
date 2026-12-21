@@ -90,12 +90,13 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen>
       gradient: kGoldGradient,
       onGradient: kPremiumOnGold,
       onLaunched: () => ref.invalidate(premiumStatusProvider(user.uid)),
-      // Bayar langsung di app (tanpa browser): QRIS Aulaa & manual.
+      // Bayar langsung di app (tanpa browser): QRIS otomatis (pilih gateway) & manual.
       onPayQris: (code) => _openPay(
         QrisPaymentScreen(
           zenimeCode: code,
           packageId: pkg.id,
           title: 'Paket ${pkg.label}',
+          amount: pkg.effectivePrice,
           onPaid: () => ref.invalidate(premiumStatusProvider(user.uid)),
         ),
         user.uid,

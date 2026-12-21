@@ -12,6 +12,7 @@ import '../../components/common_components.dart';
 import '../../components/shimmer.dart';
 import '../auth/login_screen.dart';
 import 'checkout_sheet.dart';
+import 'payment_screens.dart';
 import 'store_widgets.dart';
 import '../../glass/glass.dart';
 
@@ -77,7 +78,27 @@ class _CoinScreenState extends ConsumerState<CoinScreen> with WidgetsBindingObse
       gradient: kVioletGradient,
       onGradient: Colors.white,
       onLaunched: () => ref.invalidate(coinBalanceProvider(user.uid)),
+      // Bayar QRIS langsung di app (pilih gateway), sama seperti Premium.
+      // Bayar dari luar negeri (manual) tetap lewat storefront.
+      onPayQris: (code) => _openPay(
+        QrisPaymentScreen(
+          zenimeCode: code,
+          packageId: pkg.id,
+          title: '${formatRupiah(pkg.totalCoin)} ZCoin',
+          amount: pkg.price,
+          coin: true,
+          onPaid: () => ref.invalidate(coinBalanceProvider(user.uid)),
+        ),
+        user.uid,
+      ),
     );
+  }
+
+  void _openPay(Widget screen, String uid) {
+    if (!mounted) return;
+    Navigator.of(context)
+        .push<void>(fadeRoute(screen))
+        .then((_) => ref.invalidate(coinBalanceProvider(uid)));
   }
 
   @override
