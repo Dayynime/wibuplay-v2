@@ -1227,10 +1227,9 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   }
 
   Widget _episodeSection(PlayerUiState ui) {
-    // Film cuma satu video: daftar episode tidak perlu.
-    if (isMbMovieId(ui.movieId)) return const SizedBox.shrink();
     final eps = ui.episodes.where((e) => (e.id ?? '').isNotEmpty).toList();
-    if (eps.isEmpty) return const SizedBox.shrink();
+    // Film cuma satu video: daftar episode tidak perlu. Series tetap tampil.
+    if (eps.isEmpty || (isMbMovieId(ui.movieId) && eps.length < 2)) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

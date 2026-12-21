@@ -168,11 +168,24 @@ class PlayerController
               synopsis: d.description,
               genre: d.genre,
               year: d.year,
-              type: 'Film',
+              type: d.isSeries || d.episodes.isNotEmpty ? 'Series' : 'Film',
               imagePoster: d.cover,
               imageCover: d.cover,
             ),
           ));
+      // Series: isi daftar episode (dipakai Nobar & mini player). Film tetap 1 item.
+      if (d.episodes.isNotEmpty) {
+        final multiSeason = d.episodes.any((e) => e.season != d.episodes.first.season);
+        final eps = [
+          for (final e in d.episodes)
+            EpisodeItem(
+              id: '$kMbEpisodePrefix${e.id}',
+              index: multiSeason ? 'S${e.season} E${e.episode}' : '${e.episode}',
+              title: (e.title ?? '').trim().isNotEmpty ? e.title!.trim() : 'Episode ${e.episode}',
+            ),
+        ];
+        _update((s) => s.copyWith(episodes: eps, episodesLoaded: true, hasMoreEpisodes: false));
+      }
     } catch (_) {}
   }
 
