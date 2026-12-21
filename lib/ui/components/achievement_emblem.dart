@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/lite_mode.dart';
 import '../../core/achievements.dart' show AchShape;
 
 /// Emblem achievement gaya rank game (digambar, tanpa aset):
@@ -51,7 +52,7 @@ class _AchievementEmblemState extends State<AchievementEmblem> with SingleTicker
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final run = widget.animate && widget.tier > 0 && !reduce;
     if (run && !_c.isAnimating) {
-      _c.repeat();
+      _c.liteRepeat();
     } else if (!run && _c.isAnimating) {
       _c.stop();
     }
@@ -65,16 +66,31 @@ class _AchievementEmblemState extends State<AchievementEmblem> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    // Digambar sekali, dipisah 3 lapis. Yang berputar cuma lapis ring, dan
+    // diputar lewat Transform (cuma geser layer yang sudah jadi), jadi tidak
+    // menggambar ulang blur/teks tiap frame -> scroll profil tetap mulus.
+    final icon = widget.tier == 0 ? Icons.lock_rounded : widget.icon;
+    final tier = widget.tier.clamp(0, 4);
+    _EmblemPainter layer(_EmblemLayer l) => _EmblemPainter(shape: widget.shape, icon: icon, tier: tier, layer: l);
     return RepaintBoundary(
       child: SizedBox.square(
         dimension: widget.size,
-        child: CustomPaint(
-          painter: _EmblemPainter(
-            shape: widget.shape,
-            icon: widget.tier == 0 ? Icons.lock_rounded : widget.icon,
-            tier: widget.tier.clamp(0, 4),
-            t: _c,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(painter: layer(_EmblemLayer.back)),
+            RotationTransition(
+              turns: _c,
+              child: RepaintBoundary(child: CustomPaint(painter: layer(_EmblemLayer.ring))),
+            ),
+            if (tier == 4)
+              AnimatedBuilder(
+                animation: _c,
+                builder: (_, child) => Transform.rotate(angle: -_c.value * 2 * math.pi * 0.66, child: child),
+                child: RepaintBoundary(child: CustomPaint(painter: layer(_EmblemLayer.outerRing))),
+              ),
+            CustomPaint(painter: layer(_EmblemLayer.front)),
+          ],
         ),
       ),
     );
@@ -136,13 +152,17 @@ const _styles = <_TierStyle>[
 /// Warna aksen tier (dipakai juga oleh chip / progres di UI).
 Color achievementTierColor(int tier) => _styles[tier.clamp(0, 4)].accent;
 
+/// Lapis emblem: belakang (aura, sayap), ring berputar, ring luar (tier IV,
+/// berputar berlawanan), depan (mahkota, inti, simbol, pita).
+enum _EmblemLayer { back, ring, outerRing, front }
+
 class _EmblemPainter extends CustomPainter {
-  _EmblemPainter({required this.shape, required this.icon, required this.tier, required this.t}) : super(repaint: t);
+  _EmblemPainter({required this.shape, required this.icon, required this.tier, required this.layer});
 
   final AchShape shape;
   final IconData icon;
   final int tier;
-  final Animation<double> t;
+  final _EmblemLayer layer;
 
   static const Offset _c = Offset(100, 100);
   static const Rect _box = Rect.fromLTWH(0, 0, 200, 200);
@@ -258,7 +278,7 @@ class _EmblemPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final st = _styles[tier];
     final s = size.width / 200;
-    final spin = t.value * 2 * math.pi;
+    const spin = 0.0;
     canvas.save();
     canvas.scale(s);
 
@@ -281,6 +301,7 @@ class _EmblemPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..color = c;
 
+    if (layer == _EmblemLayer.back) {
     // Aura
     if (tier > 0) {
       canvas.drawCircle(
@@ -303,6 +324,8 @@ class _EmblemPainter extends CustomPainter {
 
     // Ring HUD
     canvas.drawCircle(_c, 90, stroke(st.accent.withValues(alpha: 0.28), 1));
+    }
+    if (layer == _EmblemLayer.ring) {
     final ring = stroke(st.accent, 3)..strokeCap = StrokeCap.round;
     if (tier > 0) {
       _dashedRing(
@@ -317,9 +340,11 @@ class _EmblemPainter extends CustomPainter {
       );
     }
     _dashedRing(canvas, 83, 3, 11, spin, ring);
-    if (tier == 4) {
-      _dashedRing(canvas, 96, 22, 14, -spin * 0.66, stroke(const Color(0xCC67E8F9), 1.5));
     }
+    if (layer == _EmblemLayer.outerRing && tier == 4) {
+      _dashedRing(canvas, 96, 22, 14, 0, stroke(const Color(0xCC67E8F9), 1.5));
+    }
+    if (layer == _EmblemLayer.front) {
 
     // Mahkota (Emas ke atas)
     if (tier >= 3) {
@@ -336,8 +361,8 @@ class _EmblemPainter extends CustomPainter {
     canvas.drawPath(plate, dark);
     canvas.drawPath(plate, stroke(st.accent.withValues(alpha: 0.7), 1.5));
 
-    // Simbol menyala (berdenyut pelan)
-    final pulse = tier == 0 ? 1.0 : 0.86 + 0.14 * math.cos(spin * 9);
+    // Simbol menyala
+    const pulse = 1.0;
     final tp = TextPainter(
       textDirection: TextDirection.ltr,
       text: TextSpan(
@@ -371,11 +396,12 @@ class _EmblemPainter extends CustomPainter {
       ),
     )..layout();
     num.paint(canvas, Offset(100 - num.width / 2 + 1.5, 162 - num.height / 2));
+    }
 
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _EmblemPainter old) =>
-      old.shape != shape || old.icon != icon || old.tier != tier || old.t != t;
+      old.shape != shape || old.icon != icon || old.tier != tier || old.layer != layer;
 }
