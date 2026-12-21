@@ -35,6 +35,7 @@ import '../../../data/repository/chat_unread_repository.dart';
 import '../sticker/sticker_widgets.dart';
 import 'private_chat_pane.dart';
 import 'chat_controller.dart';
+import 'chat_message_menu.dart';
 import 'chat_mute.dart';
 import 'chat_pin.dart';
 import 'chat_room.dart';
@@ -235,144 +236,97 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (ok == true) await _controller.deleteMessage(m);
   }
 
-  void _showActions(ChatMessage m, ChatUiState s) {
-    showGlassSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surfaceDark,
-      // Menu bisa panjang (admin/moderator): batasi tinggi & bisa digulir.
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-          child: SingleChildScrollView(
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (s.myUid.isNotEmpty)
-              ChatReactionPicker(
+  /// Menu tekan-tahan pesan (gaya fokus: pesan menonjol, menu mengambang).
+  void _showActions(ChatMessage m, ChatUiState s, {required BuildContext anchor, required Widget preview}) {
+    final me = s.myUid;
+    final other = m.firebaseUid != me && me.isNotEmpty;
+    final canModerate = ref.read(canChatMuteProvider).valueOrNull == true;
+    final canDelete = (m.firebaseUid == me || s.canDeleteOthers) && !m.isGift && !m.isGiveaway;
+    final pinned = ref.read(chatPinsProvider).any((p) => p.id == m.id);
+    showChatMessageMenu(
+      context,
+      anchor: anchor,
+      preview: preview,
+      reactionsBuilder: me.isEmpty
+          ? null
+          : (close) => ChatReactionPicker(
                 channel: 'global',
                 id: m.id,
                 onPicked: (e) {
-                  Navigator.pop(ctx);
+                  close();
                   reactToMessage(context, ref, 'global', m.id, e);
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.reply, color: AppColors.accentViolet),
-              title: const Text('Balas', style: TextStyle(color: AppColors.textWhite)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _controller.setReplyTarget(m);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy, color: AppColors.accentViolet),
-              title: const Text('Salin', style: TextStyle(color: AppColors.textWhite)),
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: m.message));
-              },
-            ),
-            // Hapus pindah dari bawah gelembung ke menu ini (aturan izin sama).
-            if ((m.firebaseUid == s.myUid || s.canDeleteOthers) && !m.isGift && !m.isGiveaway)
-              ListTile(
-                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.errorRed),
-                title: const Text('Hapus pesan', style: TextStyle(color: AppColors.errorRed)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _confirmDelete(m);
-                },
-              ),
-            if (m.firebaseUid != s.myUid && s.myUid.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.card_giftcard, color: Color(0xFFF5B73B)),
-                title: Text(
-                  'Gift Premium ke ${m.username}',
-                  style: const TextStyle(color: AppColors.textWhite),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  // Bubble gift masuk lewat realtime chat global.
-                  showGiftPremiumSheet(
-                    context,
-                    recipientUid: m.firebaseUid,
-                    recipientName: m.username,
-                    channel: 'global',
-                  );
-                },
-              ),
-            if (m.firebaseUid != s.myUid && s.myUid.isNotEmpty) ...[
-              ListTile(
-                leading: const Icon(Icons.flag_outlined, color: AppColors.errorRed),
-                title: const Text('Laporkan pesan', style: TextStyle(color: AppColors.textWhite)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  showReportSheet(
-                    context,
-                    ref,
-                    targetUid: m.firebaseUid,
-                    targetName: m.username,
-                    channel: ReportChannel.global,
-                    messageId: m.id,
-                    messageText: m.message,
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.block, color: AppColors.errorRed),
-                title: Text(
-                  'Blokir ${m.username}',
-                  style: const TextStyle(color: AppColors.textWhite),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  confirmBlockUser(context, ref, uid: m.firebaseUid, name: m.username);
-                },
-              ),
-              if (ref.read(canChatMuteProvider).valueOrNull == true)
-                ListTile(
-                  leading: const Icon(Icons.volume_off_rounded, color: AppColors.errorRed),
-                  title: Text('Mute ${m.username}', style: const TextStyle(color: AppColors.textWhite)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showChatMuteSheet(context, ref, uid: m.firebaseUid, name: m.username);
-                  },
-                ),
-            ],
-            // Sematkan pesan (developer/admin/moderator), termasuk pesan sendiri.
-            // Pin hanya ada di Server 1.
-            if (ref.read(canChatMuteProvider).valueOrNull == true && ChatRoom.current == 1)
-              ListTile(
-                leading: const Icon(Icons.push_pin_outlined, color: AppColors.accentViolet),
-                title: Text(
-                  ref.read(chatPinsProvider).any((p) => p.id == m.id) ? 'Lepas sematan' : 'Sematkan pesan',
-                  style: const TextStyle(color: AppColors.textWhite),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  toggleChatPin(context, ref, m.id);
-                },
-              ),
-            // Pesan gift/giveaway permanen (tidak bisa dihapus siapa pun).
-            if ((m.firebaseUid == s.myUid || s.canDeleteOthers) && !m.isGift && !m.isGiveaway)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.errorRed),
-                title: const Text('Hapus', style: TextStyle(color: AppColors.errorRed)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  // Pesan orang lain wajib konfirmasi dulu (aksi moderasi).
-                  if (m.firebaseUid == s.myUid) {
-                    _controller.deleteMessage(m);
-                  } else {
-                    _confirmDelete(m);
-                  }
-                },
-              ),
-          ],
+      actions: [
+        ChatMenuAction(
+          icon: Icons.reply_rounded,
+          label: 'Balas',
+          onTap: () => _controller.setReplyTarget(m),
+        ),
+        ChatMenuAction(
+          icon: Icons.copy_rounded,
+          label: 'Salin',
+          onTap: () => Clipboard.setData(ClipboardData(text: m.message)),
+        ),
+        // Sematkan (developer/admin/moderator), hanya di Server 1.
+        if (canModerate && ChatRoom.current == 1)
+          ChatMenuAction(
+            icon: Icons.push_pin_outlined,
+            label: pinned ? 'Lepas sematan' : 'Sematkan',
+            onTap: () => toggleChatPin(context, ref, m.id),
+          ),
+        // Pesan gift/giveaway permanen (tidak bisa dihapus siapa pun).
+        if (canDelete)
+          ChatMenuAction(
+            icon: Icons.delete_outline_rounded,
+            label: 'Hapus',
+            // Pesan orang lain wajib konfirmasi dulu (aksi moderasi).
+            onTap: () => m.firebaseUid == me ? _controller.deleteMessage(m) : _confirmDelete(m),
+          ),
+        if (other)
+          ChatMenuAction(
+            icon: Icons.outlined_flag_rounded,
+            label: 'Laporkan',
+            danger: true,
+            onTap: () => showReportSheet(
+              context,
+              ref,
+              targetUid: m.firebaseUid,
+              targetName: m.username,
+              channel: ReportChannel.global,
+              messageId: m.id,
+              messageText: m.message,
             ),
           ),
-        ),
-      ),
+      ],
+      more: [
+        if (other)
+          ChatMenuAction(
+            icon: Icons.card_giftcard_rounded,
+            label: 'Gift Premium ke ${m.username}',
+            // Bubble gift masuk lewat realtime chat global.
+            onTap: () => showGiftPremiumSheet(
+              context,
+              recipientUid: m.firebaseUid,
+              recipientName: m.username,
+              channel: 'global',
+            ),
+          ),
+        if (other && canModerate)
+          ChatMenuAction(
+            icon: Icons.volume_off_rounded,
+            label: 'Mute ${m.username}',
+            danger: true,
+            onTap: () => showChatMuteSheet(context, ref, uid: m.firebaseUid, name: m.username),
+          ),
+        if (other)
+          ChatMenuAction(
+            icon: Icons.block_rounded,
+            label: 'Blokir ${m.username}',
+            danger: true,
+            onTap: () => confirmBlockUser(context, ref, uid: m.firebaseUid, name: m.username),
+          ),
+      ],
     );
   }
 
@@ -671,8 +625,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final idx = msgs.length - 1 - i;
         final m = msgs[idx];
         if (m.isWpEvent) return WpEventChatCard(key: ValueKey(m.id), message: m);
-        final bubble = ChatMessageBubble(
-          key: ValueKey(m.id),
+        ChatMessageBubble makeBubble({Key? key, required VoidCallback onLongPress, required bool highlighted}) =>
+            ChatMessageBubble(
+          key: key,
           message: m,
           reactions: ChatReactionChips(channel: 'global', id: m.id),
           mine: m.firebaseUid == s.myUid,
@@ -685,16 +640,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ? (s.avatarUrls[s.myUid] ?? s.myAvatarUrl ?? m.avatarUrl)
               : (s.avatarUrls[m.firebaseUid] ?? m.avatarUrl),
           onOwnAvatarTap: _openProfileDialog,
-          onLongPress: () => _showActions(m, s),
+          onLongPress: onLongPress,
           onReply: () => _controller.setReplyTarget(m),
           onReplyTap: m.replyToId == null ? null : () => _jumpToMessage(s, m.replyToId),
-          highlighted: _highlightId == m.id,
+          highlighted: highlighted,
           onDelete: (m.firebaseUid == s.myUid || s.canDeleteOthers) && !m.isGift && !m.isGiveaway
               ? () => _confirmDelete(m)
               : null,
           onProfileTap: m.firebaseUid == s.myUid
               ? null
               : () => openPublicProfile(context, m.firebaseUid),
+            );
+        final bubble = Builder(
+          key: ValueKey(m.id),
+          builder: (bctx) => makeBubble(
+            onLongPress: () => _showActions(
+              m,
+              s,
+              anchor: bctx,
+              preview: makeBubble(onLongPress: () {}, highlighted: false),
+            ),
+            highlighted: _highlightId == m.id,
+          ),
         );
         if (!_live.contains(m.id)) return bubble;
         return ChatEntryAnimation(
