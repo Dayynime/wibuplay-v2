@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,6 +59,15 @@ class PrivateChatPane extends ConsumerStatefulWidget {
 class _PrivateChatPaneState extends ConsumerState<PrivateChatPane> {
   final TextEditingController _input = TextEditingController();
 
+  // Pencarian daftar chat (nama / ID). Obrolan yang ada difilter lokal;
+  // pengguna lain (belum pernah chat) dicari ke server.
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+  Timer? _searchDebounce;
+  List<FriendSearchItem> _remote = const [];
+  bool _remoteLoading = false;
+  int _searchGen = 0;
+
   PrivateChatController get _controller => ref.read(privateChatControllerProvider.notifier);
 
   @override
@@ -70,8 +81,87 @@ class _PrivateChatPaneState extends ConsumerState<PrivateChatPane> {
   @override
   void dispose() {
     _input.dispose();
+    _search.dispose();
+    _searchDebounce?.cancel();
     super.dispose();
   }
+
+  void _onSearch(String v) {
+    final q = v.trim();
+    setState(() => _query = q);
+    _searchDebounce?.cancel();
+    if (q.isEmpty) {
+      setState(() {
+        _remote = const [];
+        _remoteLoading = false;
+      });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () => _searchRemote(q));
+  }
+
+  Future<void> _searchRemote(String q) async {
+    final gen = ++_searchGen;
+    setState(() => _remoteLoading = true);
+    try {
+      final page = await ref.read(friendRepositoryProvider).searchUsers(widget.myUid, q.replaceFirst('#', ''), limit: 20);
+      if (!mounted || gen != _searchGen) return;
+      setState(() {
+        _remote = page.items;
+        _remoteLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || gen != _searchGen) return;
+      setState(() {
+        _remote = const [];
+        _remoteLoading = false;
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    _onSearch('');
+    FocusScope.of(context).unfocus();
+  }
+
+  bool _matches(FriendDisplay f, String q) {
+    final lower = q.toLowerCase().replaceFirst('#', '');
+    if (f.username.toLowerCase().contains(lower)) return true;
+    final n = f.userNumber;
+    return n != null && n.toString() == lower;
+  }
+
+  Widget _searchField() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+        child: SizedBox(
+          height: 42,
+          child: TextField(
+            controller: _search,
+            onChanged: _onSearch,
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(color: AppColors.textWhite, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Cari nama atau ID',
+              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+              prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted, size: 20),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: _clearSearch,
+                      icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
+                    ),
+              filled: true,
+              fillColor: AppColors.surfaceDark,
+              contentPadding: EdgeInsets.zero,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+      );
 
   Future<void> _send() async {
     final text = _input.text;
@@ -196,22 +286,81 @@ class _PrivateChatPaneState extends ConsumerState<PrivateChatPane> {
         ),
       );
     }
-    final conversations = blocked.isEmpty
+    final all = blocked.isEmpty
         ? s.conversations
         : s.conversations.where((c) => !blocked.contains(c.friend.firebaseUid)).toList();
-    if (conversations.isEmpty) return const _EmptyConversations();
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      itemCount: conversations.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, i) {
-        final item = conversations[i];
-        return _ConversationRow(
-          key: ValueKey(item.friend.friendshipId),
-          item: item,
-          onTap: () => _controller.openChat(item.friend),
-        );
-      },
+    if (all.isEmpty && _query.isEmpty) {
+      return Column(children: [_searchField(), const Expanded(child: _EmptyConversations())]);
+    }
+    final q = _query;
+    final conversations = q.isEmpty ? all : all.where((c) => _matches(c.friend, q)).toList();
+    final shown = conversations.map((c) => c.friend.firebaseUid).toSet();
+    final others = q.isEmpty
+        ? const <FriendSearchItem>[]
+        : _remote.where((u) => !shown.contains(u.firebaseUid) && !blocked.contains(u.firebaseUid)).toList();
+
+    return Column(
+      children: [
+        _searchField(),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
+              for (final item in conversations)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _ConversationRow(
+                    key: ValueKey(item.friend.friendshipId),
+                    item: item,
+                    onTap: () => _controller.openChat(item.friend),
+                  ),
+                ),
+              if (q.isNotEmpty) ...[
+                if (others.isNotEmpty || _remoteLoading)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                    child: Text(
+                      'Pengguna lain',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                for (final u in others)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _UserResultRow(
+                      user: u,
+                      onTap: () {
+                        _clearSearch();
+                        _controller.openPeer(u.firebaseUid);
+                      },
+                    ),
+                  ),
+                if (_remoteLoading)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(color: AppColors.accentViolet, strokeWidth: 2.5),
+                      ),
+                    ),
+                  ),
+                if (!_remoteLoading && conversations.isEmpty && others.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Text(
+                      'Tidak ada yang cocok',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -410,6 +559,51 @@ class _EmptyConversations extends StatelessWidget {
               style: TextStyle(color: AppColors.textSecondary, fontSize: 14, height: 1.4),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hasil cari pengguna yang belum pernah diajak chat.
+class _UserResultRow extends StatelessWidget {
+  const _UserResultRow({required this.user, required this.onTap});
+
+  final FriendSearchItem user;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceDark,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              FriendAvatar(url: user.avatarUrl, seed: user.firebaseUid, label: user.username, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.textWhite, fontSize: 14.5, fontWeight: FontWeight.w700),
+                    ),
+                    if (user.userNumber != null)
+                      Text('ID #${user.userNumber}', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.textSecondary, size: 20),
+            ],
+          ),
         ),
       ),
     );

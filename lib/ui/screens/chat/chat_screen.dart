@@ -368,7 +368,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           return;
         }
       }
-      _pendingPeer = null; // bukan teman lagi / tidak ada di daftar
+      // Bukan teman (DM tanpa berteman): buka langsung dari uid-nya.
+      _pendingPeer = null;
+      ref.read(privateChatControllerProvider.notifier).openPeer(peer);
     });
 
     // Badge Teman: kalau daftar chat sudah dimuat (realtime) pakai hitungan

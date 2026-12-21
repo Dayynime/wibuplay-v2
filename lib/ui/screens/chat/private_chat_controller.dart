@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error_message.dart';
+import '../../../data/models/chat_models.dart' show ChatProfile;
 import '../../../data/models/friend_models.dart';
 import '../../../providers.dart';
 import '../streak/streak_widgets.dart' show dmStreaksProvider, refreshDmStreaks;
@@ -78,6 +79,11 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
   bool _alive = true;
   bool _started = false;
   List<FriendDisplay> _friends = const [];
+
+  /// Lawan chat yang BUKAN teman (DM boleh tanpa berteman). Diisi dari pesan
+  /// terbaru dan dari tombol Chat di profil publik.
+  final Map<String, FriendDisplay> _strangers = {};
+  final Set<String> _strangerLoading = {};
   List<PrivateMessage> _recent = const [];
   Timer? _poll;
   bool _polling = false;
@@ -180,7 +186,17 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
       final other = m.senderUid == uid ? m.recipientUid : m.senderUid;
       byOther.putIfAbsent(other, () => []).add(m);
     }
-    final items = _friends.map((f) {
+    final friendUids = _friends.map((f) => f.firebaseUid).toSet();
+    for (final other in byOther.keys) {
+      if (other.isEmpty || other == uid || friendUids.contains(other)) continue;
+      if (!_strangers.containsKey(other)) _loadStranger(other);
+    }
+    final people = [
+      ..._friends,
+      for (final st in _strangers.values)
+        if (!friendUids.contains(st.firebaseUid)) st,
+    ];
+    final items = people.map((f) {
       final msgs = byOther[f.firebaseUid] ?? const <PrivateMessage>[];
       PrivateMessage? last;
       for (final m in msgs) {
@@ -195,6 +211,46 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
         return a.friend.username.toLowerCase().compareTo(b.friend.username.toLowerCase());
       });
     _update((s) => s.copyWith(conversations: items));
+  }
+
+  FriendDisplay _strangerFrom(String uid, ChatProfile? p) => FriendDisplay(
+        friendshipId: 'dm:$uid',
+        firebaseUid: uid,
+        username: (p?.username.isNotEmpty ?? false) ? p!.username : 'Pengguna',
+        avatarUrl: p?.avatarUrl,
+        userNumber: p?.userNumber,
+        usernameColor: p?.usernameColor,
+      );
+
+  /// Ambil nama & foto lawan chat yang bukan teman, lalu susun ulang daftar.
+  Future<void> _loadStranger(String uid) async {
+    if (!_strangerLoading.add(uid)) return;
+    _strangers[uid] = _strangerFrom(uid, null);
+    try {
+      final p = await ref.read(chatProfileProvider(uid).future);
+      if (!_alive) return;
+      _strangers[uid] = _strangerFrom(uid, p);
+    } catch (_) {
+    } finally {
+      _strangerLoading.remove(uid);
+    }
+    if (_alive) _rebuildConversations();
+  }
+
+  /// Buka DM dengan siapa pun (teman atau bukan) dari uid-nya.
+  Future<void> openPeer(String uid) async {
+    for (final f in _friends) {
+      if (f.firebaseUid == uid) return openChat(f);
+    }
+    ChatProfile? p;
+    try {
+      p = await ref.read(chatProfileProvider(uid).future);
+    } catch (_) {}
+    if (!_alive) return;
+    final st = _strangerFrom(uid, p);
+    _strangers[uid] = st;
+    _rebuildConversations();
+    await openChat(st);
   }
 
   Future<void> openChat(FriendDisplay friend) async {
@@ -322,9 +378,9 @@ class PrivateChatController extends AutoDisposeNotifier<PrivateChatState> {
     final stored = isOpen ? msg.withReadAt(DateTime.now().toUtc().toIso8601String()) : msg;
     _recent = [..._recent, stored];
 
-    // Pengirim belum ada di daftar teman lokal (baru diterima) -> muat ulang.
-    if (_friends.every((f) => f.firebaseUid != msg.senderUid)) {
-      loadConversations(showLoading: false);
+    // Pengirim bukan teman & belum dikenal: tampilkan sebagai obrolan baru.
+    if (_friends.every((f) => f.firebaseUid != msg.senderUid) && !_strangers.containsKey(msg.senderUid)) {
+      _rebuildConversations();
       return;
     }
     if (isOpen) {

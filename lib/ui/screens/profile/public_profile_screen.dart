@@ -15,6 +15,7 @@ import '../../../data/models/friend_models.dart';
 import '../../../providers.dart';
 import '../../components/activity_status.dart';
 import '../../app_routes.dart';
+import '../chat/chat_screen.dart' show ChatScreen;
 import '../../components/cards.dart';
 import '../../components/net_image.dart';
 import '../../components/role_badges.dart';
@@ -598,7 +599,26 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           ),
         );
 
-    return switch (relation) {
+    // Tombol Chat (DM) di kanan: bisa walau belum berteman.
+    final chatBtn = SizedBox(
+      width: 46,
+      height: 46,
+      child: IconButton.filled(
+        tooltip: 'Chat',
+        onPressed: () => Navigator.of(context).push<void>(
+          fadeRoute(ChatScreen(initialTab: 1, openPeerUid: widget.uid)),
+        ),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white.withValues(alpha: 0.10),
+          foregroundColor: Colors.white,
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+      ),
+    );
+
+    final Widget main = switch (relation) {
       FriendRelationNone() => filled(
           Icons.person_add,
           'Tambah Teman',
@@ -652,6 +672,13 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
           ],
         ),
     };
+    return Row(
+      children: [
+        Expanded(child: main),
+        const SizedBox(width: 10),
+        chatBtn,
+      ],
+    );
   }
 
   Future<void> _confirmRemove(String friendshipId) async {
