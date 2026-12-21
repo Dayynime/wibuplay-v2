@@ -81,19 +81,28 @@ class StorePaymentRepository {
     }
   }
 
-  /// Kode metode QRIS otomatis yang sedang aktif di store (GET
-  /// /api/payment-methods), mis. {QRIS_AULAA, QRIS_BUATQRIS, QRIS_KLIKQRIS}.
+  /// Metode QRIS otomatis dari store (GET /api/payment-methods):
+  /// [active] = kode yang bisa dipakai, [maintenance] = kode yang lagi
+  /// maintenance (saklar Remote Config payment_<gateway>_maintenance).
   /// null = gagal dicek (tampilkan semua; server tetap menolak yang mati).
-  Future<Set<String>?> qrisMethods() async {
+  Future<({Set<String> active, Set<String> maintenance})?> qrisMethods() async {
     try {
       final res = await _dio.get<dynamic>('api/payment-methods');
       final d = _map(res.data);
       final list = d['methods'];
       if (list is! List) return null;
-      return {
-        for (final m in list)
-          if (m is Map && m['code'] is String) m['code'] as String,
-      };
+      final maint = d['maintenance'];
+      return (
+        active: {
+          for (final m in list)
+            if (m is Map && m['code'] is String) m['code'] as String,
+        },
+        maintenance: {
+          if (maint is List)
+            for (final c in maint)
+              if (c is String) c,
+        },
+      );
     } catch (_) {
       return null;
     }

@@ -203,6 +203,7 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
 
   /// Metode aktif dari store. null = belum/gagal dicek.
   Set<String>? _active;
+  Set<String> _maintenance = const {};
   bool _methodsLoaded = false;
   String? _method;
   String? _error;
@@ -218,10 +219,11 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
   }
 
   Future<void> _loadMethods() async {
-    final active = await _repo.qrisMethods();
+    final res = await _repo.qrisMethods();
     if (!mounted) return;
     setState(() {
-      _active = active;
+      _active = res?.active;
+      _maintenance = res?.maintenance ?? const {};
       _methodsLoaded = true;
       final keep = _qrisMethods.where((m) => m.code == _method).firstOrNull;
       _method = (keep != null && _blockReason(keep) == null) ? keep.code : _firstAvailable();
@@ -230,6 +232,7 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
 
   /// Alasan metode tidak bisa dipilih, null = bisa.
   String? _blockReason(_QrisMethod m) {
+    if (_maintenance.contains(m.code)) return 'Maintenance';
     final active = _active;
     if (active != null && !active.contains(m.code)) return 'Tidak tersedia';
     final amt = widget.amount;
@@ -614,7 +617,10 @@ class _MethodCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final off = blockReason != null;
-    final (badge, badgeFg, badgeBg) = off
+    final maint = blockReason == 'Maintenance';
+    final (badge, badgeFg, badgeBg) = maint
+        ? ('Maintenance', AppColors.warningAmber, AppColors.warningAmber.withValues(alpha: 0.14))
+        : off
         ? (blockReason!, AppColors.errorRed, AppColors.errorRed.withValues(alpha: 0.14))
         : method.recommended
             ? ('Disarankan', const Color(0xFF0B0E14), const Color(0xFF7FD9A8))
@@ -674,9 +680,11 @@ class _MethodCard extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final c in (off && blockReason == 'Tidak tersedia'
-                            ? const ['Sedang gangguan, pakai metode lain']
-                            : method.chips))
+                        for (final c in (blockReason == 'Maintenance'
+                            ? const ['Sedang maintenance, pakai metode lain']
+                            : blockReason == 'Tidak tersedia'
+                                ? const ['Sedang gangguan, pakai metode lain']
+                                : method.chips))
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
