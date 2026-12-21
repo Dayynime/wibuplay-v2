@@ -116,10 +116,24 @@ class MentionSuggestions extends ConsumerWidget {
         final friends = ref.watch(mentionFriendsProvider).valueOrNull;
         if (friends == null) return const SizedBox.shrink();
         final ql = q.toLowerCase();
+        // Bisa cari pakai nama ATAU ID (`@2095` / `@#2095`). Yang disisipkan
+        // tetap "@Nama" supaya notif mention (dicek server dari nama) jalan.
+        final idq = ql.startsWith('#') ? ql.substring(1) : ql;
+        final byId = idq.isNotEmpty && RegExp(r'^\d+$').hasMatch(idq);
         final list = friends
-            .where((f) => ql.isEmpty || f.username.toLowerCase().contains(ql))
-            .take(5)
-            .toList();
+            .where((f) =>
+                ql.isEmpty ||
+                f.username.toLowerCase().contains(ql) ||
+                (byId && (f.userNumber?.toString().startsWith(idq) ?? false)))
+            .toList()
+          ..sort((a, b) {
+            // ID yang persis sama ditaruh paling atas.
+            if (!byId) return 0;
+            final ea = a.userNumber?.toString() == idq ? 0 : 1;
+            final eb = b.userNumber?.toString() == idq ? 0 : 1;
+            return ea.compareTo(eb);
+          });
+        if (list.length > 5) list.removeRange(5, list.length);
         return Container(
           constraints: const BoxConstraints(maxHeight: 230),
           decoration: BoxDecoration(
