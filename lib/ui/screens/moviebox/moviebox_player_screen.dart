@@ -1182,6 +1182,12 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
     final selectedServer = StreamServer(quality: selected?.quality, name: selected?.quality);
     final vc = _vc;
 
+    // Episode sebelum/berikutnya (series) untuk tombol di kontrol video.
+    final eps = ref.watch(mbDetailProvider(widget.movieId)).valueOrNull?.episodes ?? const <MbEpisode>[];
+    final epIdx = eps.indexWhere((e) => e.id == widget.movieId);
+    final prevEp = epIdx > 0 ? eps[epIdx - 1] : null;
+    final nextEp = (epIdx >= 0 && epIdx + 1 < eps.length) ? eps[epIdx + 1] : null;
+
     if (_screenLocked && _fullscreen) {
       return Stack(
         fit: StackFit.expand,
@@ -1230,8 +1236,8 @@ class _MovieBoxPlayerScreenState extends ConsumerState<MovieBoxPlayerScreen> wit
                       onOpenEpisodes: null,
                       onRewind: () => _seekBy(-10000),
                       onForward: () => _seekBy(10000),
-                      onPrev: null,
-                      onNext: null,
+                      onPrev: prevEp == null ? null : () => widget.onMovieChange(prevEp.id),
+                      onNext: nextEp == null ? null : () => widget.onMovieChange(nextEp.id),
                       onSkipIntro: () {},
                       onDoubleTapLeft: () => _doubleTapSeek(forward: false),
                       onDoubleTapRight: () => _doubleTapSeek(forward: true),
