@@ -464,7 +464,13 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
           // Di Town keyboard menimpa layar (kotak chat ada di atas), bukan
           // mengecilkan WebView; kalau mengecil, peta ikut terangkat.
           resizeToAvoidBottomInset: !_landscape,
+          // Town landscape: tanpa SafeArea supaya WebView menutup area kamera
+          // (poni) juga; kalau pakai SafeArea, sisi kiri jadi strip biru.
           body: SafeArea(
+            left: !_landscape,
+            right: !_landscape,
+            top: !_landscape,
+            bottom: !_landscape,
             child: ctrl == null
                 ? _Message(
                     icon: Icons.hourglass_empty_rounded,
