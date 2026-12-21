@@ -105,6 +105,9 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   int _decoderLevel = WpDecoder.savedLevel;
   int _decoderRetries = 0;
   bool _showControls = true;
+
+  /// Terakhir kontrol video disentuh / dimunculkan (untuk auto-sembunyi).
+  DateTime _controlsTouchedAt = DateTime.now();
   bool _fullscreen = false;
   double _videoVolume = 100;
 
@@ -347,6 +350,15 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
     // Layar player lama (kalau nobar dibuka dari player) mematikan wakelock
     // saat ditutup; pasang lagi.
     if (_tickCount % 10 == 1) WakelockPlus.enable();
+    // Sembunyikan kontrol otomatis 4 detik setelah disentuh terakhir, selama
+    // video jalan. (Timer sekali-jalan sebelumnya sering kelewat karena video
+    // belum mulai saat timer habis, jadi kontrol & garis progres nempel terus.)
+    if (_showControls &&
+        _dragMs == null &&
+        (vc?.value.isPlaying ?? false) &&
+        DateTime.now().difference(_controlsTouchedAt) > const Duration(seconds: 4)) {
+      setState(() => _showControls = false);
+    }
     if (_isHost) {
       // Status rutin tiap 2 detik; simpan ke server tiap 15 detik.
       if (_tickCount % 2 == 0) _broadcastSync();
@@ -776,6 +788,7 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   }
 
   void _scheduleHideControls() {
+    _controlsTouchedAt = DateTime.now();
     _hideControls?.cancel();
     _hideControls = Timer(const Duration(seconds: 4), () {
       if (mounted && (_vc?.value.isPlaying ?? false)) setState(() => _showControls = false);
