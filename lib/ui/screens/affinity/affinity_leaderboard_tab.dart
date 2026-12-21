@@ -31,10 +31,10 @@ class _AffinityLeaderboardTabState extends ConsumerState<AffinityLeaderboardTab>
     return Column(
       children: [
         SizedBox(
-          height: 44,
+          height: 50,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
             children: [
               _chip(null),
               for (final t in AffinityType.values) _chip(t),
@@ -71,28 +71,34 @@ class _AffinityLeaderboardTabState extends ConsumerState<AffinityLeaderboardTab>
                   ),
                 );
               }
+              final top = entries.take(3).toList();
+              final rest = entries.length > 3 ? entries.sublist(3) : const <AffinityLeaderEntry>[];
               return RefreshIndicator(
                 color: AppColors.accentViolet,
                 onRefresh: () async => ref.refresh(affinityLeaderboardProvider(_type).future),
-                child: ListView.builder(
+                child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 28 + MediaQuery.paddingOf(context).bottom),
-                  itemCount: entries.length,
-                  itemBuilder: (_, i) {
-                    final e = entries[i];
-                    return ZStaggerIn(
-                      index: i,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _PairCard(
-                          rank: i + 1,
-                          entry: e,
-                          mine: e.has(myUid),
-                          onTap: () => _openPair(e),
+                  padding: EdgeInsets.fromLTRB(16, 10, 16, 28 + MediaQuery.paddingOf(context).bottom),
+                  children: [
+                    _Podium(entries: top, myUid: myUid, onTap: _openPair),
+                    if (rest.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      const _Divider(label: 'Pasangan Lainnya'),
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < rest.length; i++)
+                        ZStaggerIn(
+                          index: i,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _PairRow(
+                              entry: rest[i],
+                              mine: rest[i].has(myUid),
+                              onTap: () => _openPair(rest[i]),
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                    ],
+                  ],
                 ),
               );
             },
@@ -114,15 +120,16 @@ class _AffinityLeaderboardTabState extends ConsumerState<AffinityLeaderboardTab>
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: sel ? c.withValues(alpha: 0.22) : AppColors.surfaceDark,
+            color: sel ? c : AppColors.surfaceDark,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: sel ? c : const Color(0x1AFFFFFF)),
+            boxShadow: sel ? [BoxShadow(color: c.withValues(alpha: 0.45), blurRadius: 14)] : null,
           ),
           child: Text(
             t == null ? 'Semua' : '${t.kanji} ${t.label}',
             style: TextStyle(
-              color: sel ? AppColors.textWhite : AppColors.textSecondary,
-              fontSize: 12.5,
+              color: sel ? Colors.white : AppColors.textSecondary,
+              fontSize: 13,
               fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
             ),
           ),
@@ -164,15 +171,83 @@ class _AffinityLeaderboardTabState extends ConsumerState<AffinityLeaderboardTab>
   }
 }
 
-Color _medal(int rank) => switch (rank) {
-      1 => ZMedal.gold,
-      2 => ZMedal.silver,
-      3 => ZMedal.bronze,
-      _ => ZMedal.laurel,
-    };
+// ---------------------------------------------------------------- podium
 
-class _PairCard extends StatelessWidget {
-  const _PairCard({required this.rank, required this.entry, required this.mine, required this.onTap});
+String _roles(AffinityLeaderEntry e) {
+  final r = [
+    if (affinityRoleLabel(e.a.role).isNotEmpty) affinityRoleLabel(e.a.role),
+    if (affinityRoleLabel(e.b.role).isNotEmpty) affinityRoleLabel(e.b.role),
+  ];
+  return r.join(' · ');
+}
+
+/// Dua avatar bertumpuk + cap jenis afinitas di tengah bawah.
+class _PairFaces extends StatelessWidget {
+  const _PairFaces({required this.entry, required this.size});
+
+  final AffinityLeaderEntry entry;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = entry.type;
+    Widget face(AffinityLeaderUser u) => Container(
+          padding: const EdgeInsets.all(2.5),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: t.color),
+          child: ProfileAvatar(url: u.avatarUrl, seed: u.uid, label: u.displayName, size: size),
+        );
+    final w = size + 5;
+    return SizedBox(
+      width: w * 1.72,
+      height: w + size * 0.22,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(left: 0, top: 0, child: face(entry.a)),
+          Positioned(right: 0, top: 0, child: face(entry.b)),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: -2,
+            child: Center(child: AffinitySeal(type: t, size: size * 0.42, stamp: false)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Podium extends StatelessWidget {
+  const _Podium({required this.entries, required this.myUid, required this.onTap});
+
+  final List<AffinityLeaderEntry> entries;
+  final String? myUid;
+  final ValueChanged<AffinityLeaderEntry> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // Urutan tampil: #2 kiri, #1 tengah (lebih tinggi), #3 kanan.
+    Widget slot(int rank) {
+      if (entries.length < rank) return const Expanded(child: SizedBox());
+      final e = entries[rank - 1];
+      return Expanded(
+        flex: rank == 1 ? 11 : 10,
+        child: Padding(
+          padding: EdgeInsets.only(top: rank == 1 ? 0 : 30),
+          child: _PodiumCard(rank: rank, entry: e, mine: e.has(myUid), onTap: () => onTap(e)),
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [slot(2), const SizedBox(width: 8), slot(1), const SizedBox(width: 8), slot(3)],
+    );
+  }
+}
+
+class _PodiumCard extends StatelessWidget {
+  const _PodiumCard({required this.rank, required this.entry, required this.mine, required this.onTap});
 
   final int rank;
   final AffinityLeaderEntry entry;
@@ -181,82 +256,178 @@ class _PairCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = rank <= 3;
-    final medal = _medal(rank);
     final t = entry.type;
-    final avatar = top ? 46.0 : 38.0;
+    final first = rank == 1;
+    final c = t.color;
+    final roles = _roles(entry);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: first ? 300 : 280,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(AppColors.surfaceDark, c, first ? 0.55 : 0.42)!,
+              Color.lerp(AppColors.surfaceDark, c, first ? 0.22 : 0.14)!,
+            ],
+          ),
+          border: Border.all(
+            color: mine ? Colors.white : c.withValues(alpha: first ? 0.95 : 0.7),
+            width: first || mine ? 1.6 : 1.2,
+          ),
+          boxShadow: [BoxShadow(color: c.withValues(alpha: first ? 0.5 : 0.28), blurRadius: first ? 26 : 16)],
+        ),
+        child: Stack(
+          children: [
+            // Hati besar samar di belakang avatar + kilau kecil.
+            Positioned(
+              top: 6,
+              left: 0,
+              right: 0,
+              child: Icon(Icons.favorite_border_rounded, size: first ? 118 : 104, color: c.withValues(alpha: 0.35)),
+            ),
+            Positioned(
+              top: 14,
+              right: 14,
+              child: Icon(Icons.favorite_rounded, size: 15, color: Colors.white.withValues(alpha: 0.55)),
+            ),
+            Positioned(
+              top: 12,
+              left: 12,
+              child: Text(
+                '#$rank',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(10, first ? 34 : 30, 10, 16),
+              child: Column(
+                children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: _PairFaces(entry: entry, size: first ? 50 : 44)),
+                  const Spacer(),
+                  Text(
+                    '${entry.a.displayName} × ${entry.b.displayName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${t.label} · Lv ${entry.level} ${AffinityLevels.name(entry.level)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color.lerp(c, Colors.white, 0.35),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (roles.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      roles,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 10.5),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    entry.days > 0 ? 'Bersama ${entry.days} hari' : 'Baru terikat',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                  ),
+                  const Spacer(),
+                  FittedBox(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.favorite_rounded, size: 17, color: Color(0xFFFF5C7A)),
+                        const SizedBox(width: 5),
+                        Text(
+                          zGroupInt(entry.points),
+                          style: TextStyle(
+                            color: const Color(0xFFFF7A90),
+                            fontSize: first ? 18 : 16,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-    Widget face(AffinityLeaderUser u) => Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(shape: BoxShape.circle, color: t.color.withValues(alpha: 0.9)),
-          child: ProfileAvatar(url: u.avatarUrl, seed: u.uid, label: u.displayName, size: avatar),
-        );
+class _Divider extends StatelessWidget {
+  const _Divider({required this.label});
 
-    final roles = [
-      if (affinityRoleLabel(entry.a.role).isNotEmpty) affinityRoleLabel(entry.a.role),
-      if (affinityRoleLabel(entry.b.role).isNotEmpty) affinityRoleLabel(entry.b.role),
-    ];
+  final String label;
 
+  @override
+  Widget build(BuildContext context) {
+    const line = Expanded(child: Divider(color: Color(0x1FFFFFFF), height: 1));
+    return Row(
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+        ),
+        line,
+      ],
+    );
+  }
+}
+
+/// Baris peringkat 4 ke bawah.
+class _PairRow extends StatelessWidget {
+  const _PairRow({required this.entry, required this.mine, required this.onTap});
+
+  final AffinityLeaderEntry entry;
+  final bool mine;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = entry.type;
+    final soulmate = t == AffinityType.soulmate;
     return Material(
-      color: Colors.transparent,
+      color: AppColors.surfaceDark,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          padding: EdgeInsets.fromLTRB(10, top ? 12 : 9, 12, top ? 12 : 9),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                (top ? medal : t.color).withValues(alpha: top ? 0.20 : 0.10),
-                AppColors.surfaceDark,
-              ],
-            ),
-            border: Border.all(
-              color: mine
-                  ? AppColors.accentViolet
-                  : (top ? medal.withValues(alpha: 0.7) : const Color(0x14FFFFFF)),
-              width: mine || top ? 1.4 : 1,
-            ),
+            border: Border.all(color: mine ? AppColors.accentViolet : const Color(0x14FFFFFF), width: mine ? 1.4 : 1),
           ),
           child: Row(
             children: [
-              SizedBox(
-                width: top ? 40 : 30,
-                child: top
-                    ? ZLaurelRank(rank: rank, size: 40, color: medal, glow: rank == 1)
-                    : Text(
-                        '$rank',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 8),
-              // Dua avatar bertumpuk + cap jenis afinitas di tengah bawah.
-              SizedBox(
-                width: avatar * 1.7 + 4,
-                height: avatar + 8,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(left: 0, top: 0, child: face(entry.a)),
-                    Positioned(right: 0, top: 0, child: face(entry.b)),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: -2,
-                      child: Center(child: AffinitySeal(type: t, size: top ? 22 : 18, stamp: false)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
+              _PairFaces(entry: entry, size: 40),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,42 +436,39 @@ class _PairCard extends StatelessWidget {
                       '${entry.a.displayName} & ${entry.b.displayName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textWhite,
-                        fontSize: top ? 14.5 : 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: const TextStyle(color: AppColors.textWhite, fontSize: 15, fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Text(
-                          t.label,
-                          style: TextStyle(color: t.color, fontSize: 11.5, fontWeight: FontWeight.w800),
-                        ),
-                        Flexible(
-                          child: Text(
-                            '  ·  Lv ${entry.level} ${AffinityLevels.name(entry.level)}'
-                            '${roles.isEmpty ? '' : '  ·  ${roles.join('/')}'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: t.label,
+                            style: TextStyle(
+                              color: soulmate ? AppColors.textSecondary : t.color,
+                              fontWeight: soulmate ? FontWeight.w500 : FontWeight.w700,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    if (entry.days > 0) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Bersama ${entry.days} hari',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5),
+                          TextSpan(
+                            text: ' · Lv ${entry.level} ${AffinityLevels.name(entry.level)}'
+                                '${entry.days > 0 ? ' · Bersama ${entry.days} hari' : ''}',
+                          ),
+                        ],
                       ),
-                    ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              ZGemValue(zGroupInt(entry.points), size: top ? 15 : 13.5, color: t.color, icon: Icons.favorite_rounded),
+              const Icon(Icons.favorite_rounded, size: 15, color: Color(0xFFFF5C7A)),
+              const SizedBox(width: 5),
+              Text(
+                zGroupInt(entry.points),
+                style: const TextStyle(color: Color(0xFFFF7A90), fontSize: 15, fontWeight: FontWeight.w900),
+              ),
             ],
           ),
         ),
