@@ -6,6 +6,7 @@ import '../../../data/repository/gift_repository.dart';
 import '../../../providers.dart';
 import '../../app_routes.dart' show openPremium;
 import '../../glass/glass.dart';
+import '../../components/app_toast.dart';
 
 const Color _gold = Color(0xFFF5B73B);
 const Color _goldDeep = Color(0xFFE0892B);
@@ -100,8 +101,10 @@ class _GiftSheetState extends ConsumerState<_GiftSheet> {
         ref.invalidate(premiumProvider(uid));
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('🎁 Premium $_days hari terkirim ke ${widget.recipientName}')),
+      showTopToast(
+        context,
+        '🎁 Premium $_days hari terkirim ke ${widget.recipientName}',
+        icon: Icons.card_giftcard_rounded,
       );
       Navigator.pop(context, msg);
     } catch (e) {

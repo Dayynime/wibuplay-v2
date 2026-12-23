@@ -9,6 +9,7 @@ import '../../../data/repository/gift_repository.dart';
 import '../../../providers.dart';
 import '../../app_routes.dart' show openPremium;
 import '../../../core/review_prompter.dart';
+import '../../components/app_toast.dart';
 
 const Color _gold = Color(0xFFF5B73B);
 const Color _goldDeep = Color(0xFFE0892B);
@@ -127,14 +128,18 @@ class _GiveawayCardState extends ConsumerState<GiveawayCard> {
   Future<void> _claim() async {
     if (_claiming) return;
     setState(() => _claiming = true);
-    final messenger = ScaffoldMessenger.of(context);
+    // Ambil overlay SEBELUM await: kartu ini bisa sudah di-rebuild/hilang
+    // waktu klaim selesai, toast tetap harus muncul.
+    final overlay = Overlay.of(context, rootOverlay: true);
     try {
       final days = await ref.read(giveawayStoreProvider.notifier).claim(widget.giveawayId);
-      messenger.showSnackBar(SnackBar(content: Text('🎉 Kamu dapat Premium $days hari!')));
+      showTopToastOn(overlay, '🎉 Kamu dapat Premium $days hari!', icon: Icons.workspace_premium_rounded);
       ReviewPrompter.onHappyMoment();
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(e is GiftException ? e.message : 'Gagal klaim, coba lagi')),
+      showTopToastOn(
+        overlay,
+        e is GiftException ? e.message : 'Gagal klaim, coba lagi',
+        kind: ToastKind.error,
       );
     } finally {
       if (mounted) setState(() => _claiming = false);
@@ -362,12 +367,10 @@ class _CreateGiveawaySheetState extends ConsumerState<_CreateGiveawaySheet> {
         ref.invalidate(premiumProvider(uid));
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.clan
-              ? '👑 Giveaway clan $_days hari × $_slots dibuat!'
-              : '👑 Giveaway $_days hari × $_slots dibuat!'),
-        ),
+      showTopToast(
+        context,
+        widget.clan ? '👑 Giveaway clan $_days hari × $_slots dibuat!' : '👑 Giveaway $_days hari × $_slots dibuat!',
+        icon: Icons.card_giftcard_rounded,
       );
       Navigator.pop(context);
     } catch (e) {
