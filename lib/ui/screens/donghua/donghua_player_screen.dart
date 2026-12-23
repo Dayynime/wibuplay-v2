@@ -21,6 +21,7 @@ import '../../../data/models/comment_models.dart';
 import '../../../data/models/stream_data.dart';
 import '../../../data/repository/anichin_repository.dart';
 import '../../../data/repository/anime_repository.dart';
+import '../../../data/repository/nobar_repository.dart' show NobarException;
 import '../../../providers.dart';
 import '../../components/common_components.dart';
 import '../comments/comments_section.dart';
@@ -29,6 +30,8 @@ import '../download/download_actions.dart'
 import '../player/player_gestures.dart';
 import '../player/danmaku.dart';
 import '../player/player_screen.dart';
+import '../player/player_controller.dart' show kDonghuaMovieIdPrefix, kDonghuaEpisodeIdPrefix;
+import '../nobar/nobar_lobby_screen.dart' show openNobarRoom;
 import '../player/quality_sheet.dart';
 import 'donghua_widgets.dart';
 import '../../glass/glass.dart';
@@ -565,6 +568,43 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    }
+  }
+
+  bool _creatingNobar = false;
+
+  /// Bikin room Nobar dari episode donghua ini, lalu pindah ke layar Nobar
+  /// (player ini ditutup supaya cuma satu video yang jalan).
+  Future<void> _startNobar() async {
+    if (_creatingNobar) return;
+    final movieId = _histMovieId;
+    if (movieId == null || !movieId.startsWith(kDonghuaMovieIdPrefix)) {
+      _toast('Tunggu info donghua termuat dulu');
+      return;
+    }
+    _creatingNobar = true;
+    _toast('Membuat room nobar…');
+    try {
+      final vc = _vc;
+      final pos = vc != null && vc.value.isInitialized ? vc.value.position.inMilliseconds : 0;
+      final room = await ref.read(nobarRepositoryProvider).create(
+            movieId: movieId,
+            episodeId: '$kDonghuaEpisodeIdPrefix${widget.slug}',
+            movieTitle: _histTitle,
+            posterUrl: _histPoster.isEmpty ? null : _histPoster,
+            positionMs: pos,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _saveHistory();
+      await _vc?.pause();
+      if (mounted) await openNobarRoom(context, room, replace: true);
+    } on NobarException catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (_) {
+      if (mounted) _toast('Gagal membuat room nobar');
+    } finally {
+      _creatingNobar = false;
     }
   }
 
@@ -1413,6 +1453,11 @@ class _DonghuaPlayerScreenState extends ConsumerState<DonghuaPlayerScreen>
                   posterPath: posterPath,
                   root: episodeDetail?.root,
                 ),
+              ),
+              PlayerActionPill(
+                icon: Icons.groups_rounded,
+                label: 'Nobar',
+                onTap: _startNobar,
               ),
               PlayerActionPill(
                 icon: Icons.chat_bubble_outline_rounded,

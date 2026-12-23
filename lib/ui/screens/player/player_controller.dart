@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error_message.dart';
 import '../../../core/achievements.dart';
 import '../../../core/premium_access.dart' show latestEpisodeIndex;
+import '../../../data/api/anichin_network.dart';
+import '../../../data/models/anichin_models.dart';
 import '../../../data/models/anime_item.dart';
 import '../../../data/models/episode_item.dart';
 import '../../../data/models/moviebox_models.dart';
 import '../../../data/models/stream_data.dart';
+import '../../../data/repository/anichin_repository.dart';
 import '../../../data/repository/moviebox_repository.dart';
 import '../../../data/repository/toku_repository.dart' show tokuRepositoryProvider, tokuCleanTitle;
 import '../../../providers.dart';
@@ -96,6 +99,13 @@ class PlayerUiState {
 const String kTokuMovieIdPrefix = 'toku_';
 const String kTokuEpisodeIdPrefix = 'toku:';
 
+/// Prefix id donghua untuk Nobar & mini player: `donghua_<slug seri>` (sama
+/// dengan movieId riwayat donghua) dan `donghua:<slug episode>`.
+const String kDonghuaMovieIdPrefix = 'donghua_';
+const String kDonghuaEpisodeIdPrefix = 'donghua:';
+
+bool isDonghuaMovieId(String id) => id.startsWith(kDonghuaMovieIdPrefix);
+
 /// Port PlayerViewModel. Argumen: (movieId, episodeId).
 class PlayerController
     extends AutoDisposeFamilyNotifier<PlayerUiState, (String, String)> {
@@ -138,6 +148,13 @@ class PlayerController
       });
       return PlayerUiState(movieId: movieId, currentEpisodeId: episodeId);
     }
+    // Donghua (`donghua_<seri>` / `donghua:<slug>`): dipakai Nobar.
+    if (isDonghuaMovieId(movieId)) {
+      Future.microtask(() {
+        if (episodeId.startsWith(kDonghuaEpisodeIdPrefix)) loadEpisodeStream(episodeId);
+      });
+      return PlayerUiState(movieId: movieId, currentEpisodeId: episodeId);
+    }
     Future.microtask(() {
       _loadAnimeInfo();
       _loadEpisodes();
@@ -168,24 +185,11 @@ class PlayerController
               synopsis: d.description,
               genre: d.genre,
               year: d.year,
-              type: d.isSeries || d.episodes.isNotEmpty ? 'Series' : 'Film',
+              type: 'Film',
               imagePoster: d.cover,
               imageCover: d.cover,
             ),
           ));
-      // Series: isi daftar episode (dipakai Nobar & mini player). Film tetap 1 item.
-      if (d.episodes.isNotEmpty) {
-        final multiSeason = d.episodes.any((e) => e.season != d.episodes.first.season);
-        final eps = [
-          for (final e in d.episodes)
-            EpisodeItem(
-              id: '$kMbEpisodePrefix${e.id}',
-              index: multiSeason ? 'S${e.season} E${e.episode}' : '${e.episode}',
-              title: (e.title ?? '').trim().isNotEmpty ? e.title!.trim() : 'Episode ${e.episode}',
-            ),
-        ];
-        _update((s) => s.copyWith(episodes: eps, episodesLoaded: true, hasMoreEpisodes: false));
-      }
     } catch (_) {}
   }
 
@@ -287,6 +291,91 @@ class PlayerController
     }
   }
 
+  /// Link donghua (mp4 dari /video-source) + info judul + daftar episode.
+  /// Server tetap memutuskan akses (token Premium); non-Premium maks 480p.
+  Future<void> _loadDonghuaStream(String episodeId) async {
+    final slug = episodeId.substring(kDonghuaEpisodeIdPrefix.length);
+    final repo = ref.read(repositoryProvider);
+    final resumeMs = repo.historyForEpisode(episodeId)?.playbackPositionMs ?? 0;
+    final anichin = ref.read(anichinRepositoryProvider);
+    AnichinEpisodeDetail? detail;
+    try {
+      detail = await anichin.getEpisode(slug);
+    } catch (_) {}
+    if (!_alive) return;
+
+    String? epLabel;
+    for (final e in detail?.episodes ?? const <AnichinEpisodeRef>[]) {
+      if (e.slug == slug) epLabel = e.episode;
+    }
+    final fullName = detail?.name ?? '';
+    final title = fullName.replaceFirst(RegExp(r'\s+(episode|eps?)\s+[\d.]+.*$', caseSensitive: false), '').trim();
+    epLabel ??= RegExp(r'(?:episode|eps?)\s+([\d.]+)', caseSensitive: false).firstMatch(fullName)?.group(1);
+    final ep = EpisodeItem(id: episodeId, index: epLabel ?? '1', title: fullName.isEmpty ? 'Episode' : fullName);
+    final d = detail;
+    if (d != null) {
+      final poster = AnichinNetwork.imageUrl(d.thumbnail);
+      _update((s) => s.copyWith(
+            anime: AnimeItem(
+              id: s.movieId,
+              title: title.isEmpty ? fullName : title,
+              synopsis: d.sinopsis,
+              genre: d.genres.join(', '),
+              type: 'Donghua',
+              imagePoster: poster,
+              imageCover: poster,
+            ),
+          ));
+      if (!state.episodesLoaded && d.episodes.isNotEmpty) {
+        final eps = [
+          for (final e in d.episodes)
+            EpisodeItem(
+              id: '$kDonghuaEpisodeIdPrefix${e.slug}',
+              index: e.episode ?? '',
+              title: e.name ?? 'Episode ${e.episode ?? ''}',
+            ),
+        ];
+        _update((s) => s.copyWith(episodes: eps, episodesLoaded: true, hasMoreEpisodes: false));
+      }
+    }
+
+    try {
+      final video = await anichin.getVideoSource(slug);
+      final medias = video.medias
+          .where((m) => (m.url ?? '').trim().isNotEmpty && AnichinRepository.qualityRank(m.quality) >= 0)
+          .toList()
+        ..sort((a, b) => AnichinRepository.qualityRank(a.quality).compareTo(AnichinRepository.qualityRank(b.quality)));
+      final premium = ref.read(myPremiumProvider).valueOrNull == true;
+      final allowed = premium
+          ? medias
+          : [
+              for (final m in medias)
+                if (AnichinRepository.qualityRank(m.quality) <=
+                    AnichinRepository.qualityRank(AnichinRepository.nonPremiumMaxQuality))
+                  m,
+            ];
+      if (allowed.isEmpty) {
+        _update((s) => s.copyWith(isLoadingStream: false, streamError: () => 'Video donghua ini belum tersedia'));
+        return;
+      }
+      final servers = [
+        for (final m in allowed)
+          StreamServer(link: m.url, quality: AnichinRepository.qualityLabel(m.quality), type: 'donghua', name: 'Donghua'),
+      ];
+      final best = AnichinRepository.pickMedia(allowed, maxQuality: premium ? 'ultra' : AnichinRepository.nonPremiumMaxQuality);
+      final def = best == null ? servers.last : servers[allowed.indexOf(best)];
+      _update((s) => s.copyWith(
+            streamData: StreamData(episode: ep, server: servers),
+            selectedServer: () => def,
+            isLoadingStream: false,
+            resumePositionMs: resumeMs,
+          ));
+    } catch (e) {
+      final msg = errorMessage(e, 'Gagal memuat video donghua');
+      _update((s) => s.copyWith(isLoadingStream: false, streamError: () => msg));
+    }
+  }
+
   Future<void> _loadEpisodes() async {
     try {
       final eps = await ref.read(repositoryProvider).getMovieEpisodes(state.movieId, page: 0);
@@ -315,7 +404,7 @@ class PlayerController
   /// Halaman kosong / isinya duplikat semua = sudah habis.
   Future<void> loadMoreEpisodes() async {
     if (_fetchingMoreEpisodes || !state.hasMoreEpisodes || state.episodes.isEmpty) return;
-    if (isMbMovieId(state.movieId) || state.movieId.startsWith(kTokuMovieIdPrefix)) return;
+    if (isMbMovieId(state.movieId) || state.movieId.startsWith(kTokuMovieIdPrefix) || isDonghuaMovieId(state.movieId)) return;
     final page = _episodeNextPage;
     _fetchingMoreEpisodes = true;
     _update((s) => s.copyWith(isLoadingMoreEpisodes: true));
@@ -361,6 +450,10 @@ class PlayerController
     }
     if (episodeId.startsWith(kTokuEpisodeIdPrefix)) {
       await _loadTokuStream(episodeId);
+      return;
+    }
+    if (episodeId.startsWith(kDonghuaEpisodeIdPrefix)) {
+      await _loadDonghuaStream(episodeId);
       return;
     }
 
@@ -461,6 +554,8 @@ class PlayerController
 
   Future<void> saveProgress(int positionMs, int durationMs) async {
     final s = state;
+    // Riwayat donghua dicatat player donghua sendiri (id-nya beda format).
+    if (isDonghuaMovieId(s.movieId)) return;
     EpisodeItem? ep;
     for (final e in s.episodes) {
       if (e.id == s.currentEpisodeId) {

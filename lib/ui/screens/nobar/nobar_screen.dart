@@ -12,6 +12,7 @@ import '../../../core/premium_access.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/watch_xp_gate.dart';
 import '../../../core/wp_video.dart';
+import '../../../data/api/anichin_network.dart';
 import '../../../data/api/moviebox_network.dart';
 import '../../../data/models/episode_item.dart';
 import '../../../data/models/moviebox_models.dart';
@@ -30,6 +31,7 @@ import '../moviebox/moviebox_player_screen.dart' show mbCaptionsProvider;
 import '../moviebox/moviebox_subtitle.dart';
 import '../player/player_controller.dart';
 import 'nobar_chat_panel.dart';
+import 'nobar_cinema.dart';
 import 'nobar_invite.dart';
 import 'nobar_voice_panel.dart';
 
@@ -74,6 +76,10 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   ChessRealtimeClient? _rt;
   StreamSubscription<ChessRtMessage>? _rtSub;
   NobarVoice? _voice;
+
+  /// Mode Bioskop (layar melengkung + kursi penonton).
+  bool _cinema = false;
+  final StreamController<NobarThrow> _throws = StreamController<NobarThrow>.broadcast();
 
   Timer? _heartbeat;
   Timer? _hostTick;
@@ -257,6 +263,7 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
     _refreshDebounce?.cancel();
     _hideControls?.cancel();
     _voice?.dispose();
+    _throws.close();
     _rtSub?.cancel();
     unawaited(_rt?.stop());
     final vc = _vc;
@@ -332,6 +339,11 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
         _pullChat();
       case 'sync_req':
         if (_isHost) _broadcastSync();
+      case 'throw':
+        final from = p['from'];
+        final e = p['e'];
+        if (from is! String || from == _uid || e is! String || _room.member(from) == null) return;
+        if (!_throws.isClosed) _throws.add(NobarThrow(from, e));
       case 'sync':
         if (_isHost || p['from'] != _room.hostUid) return;
         final ep = p['ep'];
@@ -404,6 +416,13 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
       pos: ready ? vc.value.position.inMilliseconds : (_startAtMs ?? 0),
       playing: ready && vc.value.isPlaying,
     );
+  }
+
+  /// Lempar emoji / popcorn ke layar (kelihatan di HP semua anggota).
+  void _sendThrow(String emoji) {
+    final uid = _uid;
+    if (uid == null) return;
+    _rt?.send('throw', {'from': uid, 'e': emoji});
   }
 
   void _broadcastSync() {
@@ -481,6 +500,12 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
     // Film tidak punya kunci episode (yang dikunci hanya kualitas > 480p).
     if (isMbMovieId(ui.movieId) || ui.movieId.startsWith(kTokuMovieIdPrefix)) return false;
     final premium = ref.read(myPremiumProvider);
+    // Donghua: semua episode khusus Premium (server juga mengecek token).
+    if (isDonghuaMovieId(ui.movieId)) {
+      if (premium.valueOrNull == true) return false;
+      if (!(premium.hasValue || premium.hasError)) return null;
+      return true;
+    }
     if (premium.valueOrNull == true) return false;
     if (!(premium.hasValue || premium.hasError) || !ui.episodesLoaded) return null;
     String? idx;
@@ -560,7 +585,9 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
               // Referer Animein (CDN storages.animein.net menolak tanpa Referer).
               httpHeaders: TokuNetwork.isTokuHost(link)
                   ? TokuNetwork.streamHeaders
-                  : (MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link)),
+                  : isDonghuaMovieId(_args.$1)
+                      ? AnichinNetwork.headersFor(link)
+                      : (MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link)),
               startAt: startAt,
               decoderLevel: _decoderLevel,
             );
@@ -898,7 +925,7 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
       },
       child: Scaffold(
         backgroundColor: _fullscreen ? Colors.black : AppColors.backgroundDark,
-        body: _fullscreen ? _fullscreenLayout(ui) : _portraitLayout(ui),
+        body: _fullscreen ? _fullscreenLayout(ui) : (_cinema ? _cinemaLayout(ui) : _portraitLayout(ui)),
       ),
     );
   }
@@ -963,6 +990,33 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
             ),
           ),
       ],
+    );
+  }
+
+  Widget _cinemaLayout(PlayerUiState ui) {
+    String? epIndex;
+    for (final e in ui.episodes) {
+      if (e.id == ui.currentEpisodeId) epIndex = e.index;
+    }
+    epIndex ??= ui.streamData?.episode?.index;
+    final ep = _isFilm && ui.episodes.length <= 1
+        ? 'Film'
+        : (epIndex == null || epIndex.isEmpty ? null : 'Ep $epIndex');
+    return NobarCinemaView(
+      video: _videoBox(ui),
+      room: _room,
+      voice: _voice,
+      myUid: _uid ?? '',
+      title: ui.anime?.title ?? _room.movieTitle ?? 'Nobar',
+      subtitle: [if (ep != null) ep, 'Kode ${_room.code}'].join(' · '),
+      chat: _chat,
+      sending: _chatSending,
+      incoming: _throws.stream,
+      onThrow: _sendThrow,
+      onSend: _sendChat,
+      onBack: _confirmLeave,
+      onExit: () => setState(() => _cinema = false),
+      onInvite: _openInvite,
     );
   }
 
@@ -1042,6 +1096,25 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
         children: [
           tab(0, Icons.groups_rounded, 'Room'),
           tab(1, Icons.chat_bubble_rounded, 'Chat', badge: _chatUnread),
+          Semantics(
+            button: true,
+            label: 'Mode Bioskop',
+            child: InkWell(
+              onTap: () => setState(() => _cinema = true),
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: const Row(
+                  children: [
+                    Icon(Icons.theaters_rounded, size: 17, color: Color(0xFFFFC768)),
+                    SizedBox(width: 6),
+                    Text('Bioskop',
+                        style: TextStyle(color: Color(0xFFFFC768), fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1227,9 +1300,10 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
   }
 
   Widget _episodeSection(PlayerUiState ui) {
+    // Film cuma satu video: daftar episode tidak perlu.
+    if (isMbMovieId(ui.movieId)) return const SizedBox.shrink();
     final eps = ui.episodes.where((e) => (e.id ?? '').isNotEmpty).toList();
-    // Film cuma satu video: daftar episode tidak perlu. Series tetap tampil.
-    if (eps.isEmpty || (isMbMovieId(ui.movieId) && eps.length < 2)) return const SizedBox.shrink();
+    if (eps.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1320,7 +1394,7 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
     if (_locked) {
       content = _overlayMessage(
         Icons.workspace_premium_rounded,
-        'Episode ini khusus Premium',
+        isDonghuaMovieId(_args.$1) ? 'Donghua khusus Premium' : 'Episode ini khusus Premium',
         'Kamu tetap bisa ngobrol di voice chat.',
       );
     } else if (ui.streamError != null) {
