@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../data/repository/xp_repository.dart';
 import '../../../providers.dart';
 import '../../components/role_badges.dart';
 import '../profile/public_profile_screen.dart';
@@ -15,7 +16,8 @@ import '../affinity/affinity_leaderboard_tab.dart';
 /// Leaderboard XP (redesain): tiga kartu podium tinggi bergradien (perak,
 /// emas, perunggu) dengan karangan daun + peringkat, lalu panel daftar
 /// peringkat 4+ dengan lencana karangan daun di kanan. XP yang tampil adalah
-/// XP nonton BULAN BERJALAN (reset tiap tanggal 1 WIB); level tetap kumulatif.
+/// XP nonton HARI / MINGGU / BULAN berjalan (WIB, pilih lewat segmen);
+/// level tetap kumulatif.
 class XpLeaderboardScreen extends ConsumerStatefulWidget {
   const XpLeaderboardScreen({super.key, this.initialTab = 0});
 
@@ -29,6 +31,18 @@ class XpLeaderboardScreen extends ConsumerStatefulWidget {
 class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
   late int _tab = widget.initialTab.clamp(0, 1).toInt();
 
+  /// Periode XP: 0 = harian, 1 = mingguan, 2 = bulanan (default).
+  int _period = 2;
+
+  static const _periods = [XpPeriod.daily, XpPeriod.weekly, XpPeriod.monthly];
+  static const _periodChip = ['Hari Ini', 'Minggu Ini', 'Bulan Ini'];
+  static const _periodSub = [
+    'XP nonton hari ini · reset tiap 00.00 WIB',
+    'XP nonton minggu ini · reset tiap Senin',
+    'XP nonton bulan ini · reset tiap tanggal 1',
+  ];
+  static const _periodEmpty = ['hari ini', 'minggu ini', 'bulan ini'];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -40,8 +54,8 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
             children: [
               LbHeader(
                 title: _tab == 0 ? 'Top XP' : 'Afinitas',
-                subtitle: _tab == 0 ? 'XP nonton bulan ini · reset tiap tanggal 1' : 'Pasangan dengan poin afinitas tertinggi',
-                chip: _tab == 0 ? 'Bulan Ini' : null,
+                subtitle: _tab == 0 ? _periodSub[_period] : 'Pasangan dengan poin afinitas tertinggi',
+                chip: _tab == 0 ? _periodChip[_period] : null,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
@@ -51,6 +65,15 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
                   onChanged: (i) => setState(() => _tab = i),
                 ),
               ),
+              if (_tab == 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                  child: ZPanelSegment(
+                    labels: const ['Harian', 'Mingguan', 'Bulanan'],
+                    index: _period,
+                    onChanged: (i) => setState(() => _period = i),
+                  ),
+                ),
               Expanded(child: _tab == 0 ? _xpBody(context) : const AffinityLeaderboardTab()),
             ],
           ),
@@ -60,7 +83,8 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
   }
 
   Widget _xpBody(BuildContext context) {
-    final board = ref.watch(xpLeaderboardProvider);
+    final provider = xpLeaderboardByPeriodProvider(_periods[_period]);
+    final board = ref.watch(provider);
     final myUid = ref.watch(authUserProvider).valueOrNull?.uid;
     return board.when(
         loading: () => const Center(
@@ -73,7 +97,7 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
               const Text('Gagal ambil leaderboard', style: TextStyle(color: AppColors.textSecondary)),
               const SizedBox(height: 8),
               TextButton(
-                onPressed: () => ref.invalidate(xpLeaderboardProvider),
+                onPressed: () => ref.invalidate(provider),
                 child: const Text('Coba lagi'),
               ),
             ],
@@ -81,11 +105,11 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
         ),
         data: (entries) {
           if (entries.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
-                'Belum ada yang nonton bulan ini.\nJadi yang pertama naik XP!',
+                'Belum ada yang nonton ${_periodEmpty[_period]}.\nJadi yang pertama naik XP!',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
               ),
             );
           }
@@ -93,7 +117,7 @@ class _XpLeaderboardScreenState extends ConsumerState<XpLeaderboardScreen> {
           final rest = entries.skip(3).toList();
           return RefreshIndicator(
             color: AppColors.accentViolet,
-            onRefresh: () async => ref.refresh(xpLeaderboardProvider.future),
+            onRefresh: () async => ref.refresh(provider.future),
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + MediaQuery.paddingOf(context).bottom),

@@ -15,6 +15,9 @@ import 'chat_repository.dart';
 /// firebase_uid di body: itu celah yang membuat client dipercaya mengirim
 /// identitasnya sendiri. XP, level, dan x2 Premium dihitung server.
 ///
+/// Periode leaderboard XP.
+enum XpPeriod { daily, weekly, monthly }
+
 /// Membaca XP/leaderboard lewat PostgREST (public SELECT, write ditolak RLS).
 class XpRepository {
   XpRepository(this._dio, this._chat);
@@ -195,11 +198,19 @@ class XpRepository {
   /// ganti baris `period`), digabung username/avatar dari chat_profiles,
   /// status Premium, dan level kumulatif dari user_xp. Melempar kalau gagal
   /// (UI menampilkan error + coba lagi).
-  Future<List<UserXpDisplay>> getLeaderboardDisplay() async {
+  ///
+  /// [period]: harian/mingguan dibaca dari view `xp_leaderboard_daily` /
+  /// `xp_leaderboard_weekly` (server yang menentukan hari/minggu berjalan,
+  /// WIB; minggu mulai Senin), bulanan dari `user_xp_monthly` seperti dulu.
+  Future<List<UserXpDisplay>> getLeaderboardDisplay({XpPeriod period = XpPeriod.monthly}) async {
     final res = await _dio.get<dynamic>(
-      'rest/v1/user_xp_monthly',
+      switch (period) {
+        XpPeriod.daily => 'rest/v1/xp_leaderboard_daily',
+        XpPeriod.weekly => 'rest/v1/xp_leaderboard_weekly',
+        XpPeriod.monthly => 'rest/v1/user_xp_monthly',
+      },
       queryParameters: {
-        'period': 'eq.${currentPeriod()}',
+        if (period == XpPeriod.monthly) 'period': 'eq.${currentPeriod()}',
         'select': 'firebase_uid,xp',
         'order': 'xp.desc',
         'limit': 100,

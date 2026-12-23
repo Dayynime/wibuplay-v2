@@ -722,6 +722,20 @@ final xpLeaderboardProvider = FutureProvider.autoDispose<List<UserXpDisplay>>((r
   );
 });
 
+/// Leaderboard XP per periode (harian / mingguan / bulanan).
+final xpLeaderboardByPeriodProvider =
+    FutureProvider.autoDispose.family<List<UserXpDisplay>, XpPeriod>((ref, period) {
+  if (period == XpPeriod.monthly) return ref.watch(xpLeaderboardProvider.future);
+  final repo = ref.watch(xpRepositoryProvider);
+  return cacheFirst<List<UserXpDisplay>>(
+    ref,
+    key: 'xp_leaderboard_${period.name}',
+    fetch: () => repo.getLeaderboardDisplay(period: period),
+    encode: (v) => [for (final u in v) PageCodec.xpToJson(u)],
+    decode: (j) => nonEmpty(PageCodec.xpList(j)),
+  );
+});
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final repo = AuthRepository(
     ref.watch(chatRepositoryProvider),
