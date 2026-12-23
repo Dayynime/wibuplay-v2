@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../redesign/z_kit.dart';
-import '../achievement/achievement_screen.dart';
+import '../clan/clan_browse_screen.dart';
+import '../store/coin_screen.dart';
 import '../store/premium_screen.dart';
+import '../xp/xp_leaderboard_screen.dart';
 
 // -----------------------------------------------------------------------------
 // "Yang baru": petunjuk singkat fitur baru, muncul SEKALI setelah update.
@@ -15,13 +17,14 @@ import '../store/premium_screen.dart';
 // app di belakangnya tetap terlihat. Ketuk luar kartu / ✕ = tutup.
 //
 // Cara pakai di update berikutnya: ganti [kWhatsNewId] dan isi [_tips].
-// 3.2.9: Flash Sale, Series, Achievement, Nobar 100, Wallpaper 20 MB,
-// Gift Premium hasil klaim, Top up di app, Chat Global Server 2.
+// 3.3.0: Pilih metode QRIS, Top up ZCoin di app, Tokusatsu, DM, cari teman
+// nama/ID, Nobar Mode Bioskop, Nobar donghua, XP Harian/Mingguan, Clan baru,
+// notif di atas.
 // User yang id tersimpannya beda akan melihatnya sekali; install baru
 // langsung ditandai sudah lihat (lewat OnboardingGate).
 // -----------------------------------------------------------------------------
 
-const String kWhatsNewId = '3.2.9';
+const String kWhatsNewId = '3.3.0';
 
 /// Dipasang di dalam AuthGate (user sudah login), membungkus AppShell.
 class WhatsNewHost extends ConsumerStatefulWidget {
@@ -104,71 +107,92 @@ class _Tip {
 
 final List<_Tip> _tips = [
   _Tip(
-    icon: Icons.bolt_rounded,
+    icon: Icons.qr_code_2_rounded,
     color: const Color(0xFFFFC53D),
-    jp: 'セール',
-    title: 'Flash Sale',
-    desc: 'Premium kadang diskon dalam waktu terbatas. Pantau kartu Flash Sale '
-        'di Home, buruan sebelum hitung mundurnya habis!',
+    jp: 'チャージ',
+    title: 'Pilih metode QRIS sendiri',
+    desc: 'Sebelum QR muncul, kamu bisa pilih QRIS KlikQRIS atau BuatQris, '
+        'lengkap dengan cara bayarnya. Kalau satu lagi gangguan, tinggal pilih yang lain.',
     action: 'Lihat Premium',
     open: (_) => const PremiumScreen(),
   ),
-  const _Tip(
-    icon: Icons.live_tv_rounded,
-    color: Color(0xFFFF3D9A),
-    jp: 'シリーズ',
-    title: 'Series di Film',
-    desc: 'Sekarang ada Series juga di menu Film. '
-        'Nonton drama & series favorit tanpa pindah app.',
-  ),
   _Tip(
-    icon: Icons.military_tech_rounded,
-    color: const Color(0xFFB98CFF),
-    jp: '実績',
-    title: 'Achievement',
-    desc: 'Kumpulkan 14 emblem dari nonton, nobar, komen, sampai begadang. '
-        'Naik tier dan pamerin di profil publik kamu.',
-    action: 'Lihat achievement',
-    open: (_) => const AchievementScreen(),
+    icon: Icons.toll_rounded,
+    color: const Color(0xFF7BE0C3),
+    jp: 'コイン',
+    title: 'Top up ZCoin di app',
+    desc: 'Beli ZCoin sekarang langsung di app pakai QRIS otomatis, '
+        'nggak perlu buka web lagi. Koin masuk sendiri begitu bayar.',
+    action: 'Top up ZCoin',
+    open: (_) => const CoinScreen(),
+  ),
+  const _Tip(
+    icon: Icons.bolt_rounded,
+    color: Color(0xFFFF5A3D),
+    jp: '特撮',
+    title: 'Tokusatsu',
+    desc: 'Ultraman, Kamen Rider, Super Sentai, dan kawan-kawan sekarang ada di Zenime. '
+        'Buka lewat Menu → Tokusatsu.',
+  ),
+  const _Tip(
+    icon: Icons.chat_rounded,
+    color: Color(0xFF7BE0C3),
+    jp: 'メッセージ',
+    title: 'DM ke teman',
+    desc: 'Kirim pesan pribadi (DM) langsung ke teman kamu. '
+        'Saling DM tiap hari juga bikin api streak kalian tetap menyala 🔥',
+  ),
+  const _Tip(
+    icon: Icons.person_search_rounded,
+    color: Color(0xFF8CC3FF),
+    jp: '検索',
+    title: 'Cari teman pakai nama atau ID',
+    desc: 'Di chat teman ada kolom cari baru. Ketik nama atau nomor ID '
+        '(misal 123 atau #123) buat nemuin teman lebih cepat.',
+  ),
+  const _Tip(
+    icon: Icons.theaters_rounded,
+    color: Color(0xFFFF8A5B),
+    jp: '映画館',
+    title: 'Nobar Mode Bioskop',
+    desc: 'Di room Nobar, ketuk tab Bioskop: video tampil di layar bioskop, '
+        'teman duduk di kursi, yang ngomong menyala hijau. Lempar 🍿 ❤️ 😂 ke layar!',
   ),
   const _Tip(
     icon: Icons.groups_rounded,
-    color: Color(0xFF7BE0C3),
+    color: Color(0xFFB98CFF),
     jp: '同時視聴',
-    title: 'Nobar sampai 100 orang',
-    desc: 'Room nobar sekarang muat sampai 100 orang. Ajak satu clan sekalian!',
+    title: 'Nobar donghua & series',
+    desc: 'Tombol Nobar sekarang ada di player donghua, dan Nobar series bisa pilih episode '
+        '(lanjut otomatis ke episode berikutnya). Semua yang ikut nobar tetap dapat XP.',
+  ),
+  _Tip(
+    icon: Icons.leaderboard_rounded,
+    color: const Color(0xFF5AA9FF),
+    jp: 'ランキング',
+    title: 'XP Harian & Mingguan',
+    desc: 'Leaderboard XP sekarang ada Harian, Mingguan, dan Bulanan. '
+        'Harian reset tiap jam 00.00 WIB, Mingguan tiap Senin. Siapa paling rajin minggu ini?',
+    action: 'Lihat leaderboard',
+    open: (_) => const XpLeaderboardScreen(),
+  ),
+  _Tip(
+    icon: Icons.shield_rounded,
+    color: const Color(0xFFF2C14E),
+    jp: 'クラン',
+    title: 'Halaman Clan baru',
+    desc: 'Tampilan Clan diperbarui: podium 3 clan teratas dan daftar Clan Lainnya. '
+        'Filter Semua Clan / Clan Saya ada di tombol sebelah kolom cari.',
+    action: 'Lihat Clan',
+    open: (_) => const ClanBrowseScreen(),
   ),
   const _Tip(
-    icon: Icons.wallpaper_rounded,
-    color: Color(0xFF5AA9FF),
-    jp: '壁紙',
-    title: 'Wallpaper sampai 20 MB',
-    desc: 'Batas upload wallpaper naik dari 5 MB jadi 20 MB. '
-        'Wallpaper HD resolusi tinggi sekarang bisa masuk.',
-  ),
-  const _Tip(
-    icon: Icons.card_giftcard_rounded,
-    color: Color(0xFFFF8A2A),
-    jp: 'ギフト',
-    title: 'Semua bisa gift Premium',
-    desc: 'Punya Premium dari klaim atau hadiah? Sekarang bisa dikasih juga ke teman, '
-        'di Chat Global, maupun lewat giveaway.',
-  ),
-  const _Tip(
-    icon: Icons.qr_code_2_rounded,
-    color: Color(0xFFFFC53D),
-    jp: 'チャージ',
-    title: 'Top up langsung di app',
-    desc: 'Beli Premium nggak perlu buka web lagi. '
-        'QRIS otomatis & manual muncul langsung di app.',
-  ),
-  const _Tip(
-    icon: Icons.dns_rounded,
-    color: Color(0xFF8CC3FF),
-    jp: 'サーバー',
-    title: 'Chat Global Server 2',
-    desc: 'Chat Global sekarang punya 2 server. Pindah lewat tab Global 1 / Global 2. '
-        'React, mention, gift & giveaway jalan di dua-duanya.',
+    icon: Icons.notifications_active_rounded,
+    color: Color(0xFFFF3D9A),
+    jp: '通知',
+    title: 'Notif hadiah di atas',
+    desc: 'Notifikasi klaim & kirim Premium sekarang muncul di atas layar, '
+        'jadi nggak nutupin kolom chat lagi.',
   ),
 ];
 
