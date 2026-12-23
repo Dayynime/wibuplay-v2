@@ -1,7 +1,7 @@
 name: wibuplay
 description: Zenime - port Flutter dari aplikasi Kotlin/Compose (com.dayynime.wibuplay).
 publish_to: "none"
-version: 3.2.9+30209
+version: 3.3.0+30300
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
