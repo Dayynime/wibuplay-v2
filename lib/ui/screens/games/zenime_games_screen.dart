@@ -18,7 +18,7 @@ import 'game_list_tile.dart';
 import 'game_previews.dart';
 import 'town_preview.dart';
 
-/// Hub "Zenime Games": daftar game (Zenime Town, Gaple, Ludo, Ular Tangga, Block!, Congklak,
+/// Hub "Zenime Games": daftar game (Pulau Pancing, Zenime Town, Gaple, Ludo, Ular Tangga, Block!, Congklak,
 /// Duel, Catur, Gacha, Pohon ZCoin). Border Avatar & Badge Level ada di
 /// Zenime Decoration.
 class ZenimeGamesScreen extends ConsumerStatefulWidget {
@@ -64,6 +64,16 @@ class _ZenimeGamesScreenState extends ConsumerState<ZenimeGamesScreen>
   );
 
   static final List<_GameItem> _games = [
+    _GameItem(
+      title: 'Pulau Pancing',
+      subtitle: 'Mancing pixel, koleksi 65 jenis ikan',
+      icon: Icons.phishing_rounded,
+      colors: const [Color(0xFF1A5F94), Color(0xFF2F9CC4), Color(0xFFFFD25A)],
+      page: () => const LudoWebViewScreen(path: '/pancing/'),
+      preview: () => Image.asset('assets/images/pancing_preview.webp', fit: BoxFit.cover),
+      info: 'Main bareng',
+      badge: 'BARU',
+    ),
     _GameItem(
       title: 'Zenime Town',
       subtitle: 'Dunia pixel buat nongkrong & ngobrol',

@@ -44,7 +44,7 @@ class LudoWebViewScreen extends ConsumerStatefulWidget {
   /// Kode room dari kartu undangan: langsung gabung ke room itu.
   final String? code;
 
-  /// Halaman game di situs minigame: '/' (Ludo), '/ular/', '/duel/', '/block/'.
+  /// Halaman game di situs minigame: '/' (Ludo), '/ular/', '/duel/', '/block/', '/pancing/'.
   final String path;
 
   @override
@@ -72,7 +72,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
   NobarVoice? _voice;
   bool _voiceStarting = false;
 
-  /// Zenime Town dimainkan mendatar (landscape); game lain tetap tegak.
+  /// Zenime Town & Pulau Pancing dimainkan mendatar (landscape); game lain tetap tegak.
   bool _landscape = false;
 
   /// Sedang membuka Panggung Nobar (cegah tekan ganda).
@@ -125,9 +125,9 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
       ..loadRequest(url);
   }
 
-  /// Town = landscape + layar penuh; halaman game lain kembali tegak.
+  /// Town & Pulau Pancing = landscape + layar penuh; halaman game lain kembali tegak.
   void _applyOrientation(String path) {
-    final want = path.startsWith('/town');
+    final want = path.startsWith('/town') || path.startsWith('/pancing');
     if (want == _landscape) return;
     _landscape = want;
     _setLandscape(want);

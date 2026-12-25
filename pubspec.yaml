@@ -72,6 +72,7 @@ flutter:
     - assets/images/logo_splash.png
     - assets/images/ic_zcoin_badge.png
     - assets/images/ic_premium_badge.png
+    - assets/images/pancing_preview.webp
     - assets/frames/
     - assets/ranks/
     - assets/town_promo/
