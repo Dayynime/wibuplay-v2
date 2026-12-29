@@ -121,7 +121,12 @@ class StorePaymentRepository {
     try {
       final res = await _dio.post<dynamic>(
         coin ? 'coin-payment/create' : 'payment/create',
-        data: {'zenime_code': zenimeCode, 'package_id': packageId, 'method': method},
+        data: {
+          'zenime_code': zenimeCode,
+          'package_id': packageId,
+          'method': method,
+          'gateway': method,
+        },
       );
       final d = _map(res.data);
       final ref = d['reference_id'];
