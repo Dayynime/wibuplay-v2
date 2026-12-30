@@ -34,7 +34,7 @@ const String kTokuEpisodePrefix = 'toku:';
 /// untuk movie yang tidak punya series).
 const String kTokuMoviePrefix = 'toku_';
 
-/// Player tokusatsu: video MP4 dari proxy tokusatsuindo (stream.php) lewat
+/// Player tokusatsu: video MP4 dari proxy situsnya (stream.php) lewat
 /// ExoPlayer (WpVideoController). Desain sama dengan player lain: kontrol
 /// gaya Animo, tahan 2x, PiP, grid episode, komentar.
 class TokuPlayerScreen extends ConsumerStatefulWidget {
@@ -153,7 +153,7 @@ class _TokuPlayerScreenState extends ConsumerState<TokuPlayerScreen> with Widget
     try {
       vc = WpVideoController.networkUrl(
         Uri.parse(url),
-        httpHeaders: TokuNetwork.streamHeaders,
+        httpHeaders: TokuNetwork.streamHeaders(url),
         decoderLevel: _decoderLevel,
       );
     } catch (_) {

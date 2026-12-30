@@ -11,14 +11,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../../core/remote_config_manager.dart';
-import '../../../data/models/nobar_models.dart';
-import '../../../data/repository/authed_function.dart';
-import '../../../data/town_stage_link.dart';
-import '../../../data/voice/nobar_voice.dart';
 import '../../../providers.dart';
-import '../nobar/nobar_lobby_screen.dart' show openNobarRoom;
 import 'ludo_invite.dart';
-import 'town_nobar_pick.dart';
 
 /// Warna latar game web (langit biru), dipakai selama halaman dimuat.
 const Color _kSky = Color(0xFFCDEBFB);
@@ -30,22 +24,24 @@ const Color _kInk = Color(0xFF2B3A55);
 /// Kontrak bridge (sama dengan web game):
 ///   web -> app : {"type":"ready"} | {"type":"getToken"} | {"type":"share","code":"ABC234"}
 ///                | {"type":"haptic","kind":"light"|"heavy"} | {"type":"close"}
-///                | {"type":"voice","action":"join","table":"d1","pid"} | {"type":"voice","action":"leave"|"mic"|"muteAll"|"speaker"}
-///                | {"type":"nobar","action":"watch"} | {"type":"nobar","action":"start","channel":1}
 ///   app -> web : window.zenimeReceive({"type":"auth","token","name","avatar"})
-///                | window.zenimeReceive({"type":"voice","on","starting","mic","muteAll","speaker","speaking":[pid],"micOn":[pid],"notice"})
-///                | window.zenimeReceive({"type":"toast","text"}) | window.zenimeReceive({"type":"resume"})
-///
-/// Suara meja diskusi Zenime Town dijalankan app (LiveKit, sama dengan Nobar),
-/// bukan oleh halaman web; identity LiveKit = pid Town.
 class LudoWebViewScreen extends ConsumerStatefulWidget {
-  const LudoWebViewScreen({super.key, this.code, this.path = '/'});
+  const LudoWebViewScreen({super.key, this.code, this.path = '/'}) : zenFish = false;
+
+  /// Game ZenFish: alamatnya sendiri dari Remote Config `zenfish_url`,
+  /// dimainkan mendatar + layar penuh.
+  const LudoWebViewScreen.zenFish({super.key})
+      : code = null,
+        path = '/',
+        zenFish = true;
 
   /// Kode room dari kartu undangan: langsung gabung ke room itu.
   final String? code;
 
-  /// Halaman game di situs minigame: '/' (Ludo), '/ular/', '/duel/', '/block/', '/pancing/'.
+  /// Halaman game di situs minigame: '/' (Ludo), '/ular/', '/duel/', '/block/'.
   final String path;
+
+  final bool zenFish;
 
   @override
   ConsumerState<LudoWebViewScreen> createState() => _LudoWebViewScreenState();
@@ -57,6 +53,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
   late final Uri? _url = _buildUrl();
 
   Uri? _buildUrl() {
+    if (widget.zenFish) return RemoteConfigManager.zenFishUrl;
     final root = RemoteConfigManager.ludoWebUrl;
     if (root == null) return null;
     final base = root.replace(path: widget.path);
@@ -68,16 +65,8 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
   bool _loading = true;
   bool _failed = false;
 
-  /// Voice meja diskusi Zenime Town (null = tidak sedang di meja).
-  NobarVoice? _voice;
-  bool _voiceStarting = false;
-
-  /// Zenime Town & Pulau Pancing dimainkan mendatar (landscape); game lain tetap tegak.
+  /// ZenFish dimainkan mendatar (landscape); game lain tetap tegak.
   bool _landscape = false;
-
-  /// Sedang membuka Panggung Nobar (cegah tekan ganda).
-  bool _nobarBusy = false;
-  static final RegExp _tableRe = RegExp(r'^d[1-9]$');
 
   @override
   void initState() {
@@ -85,7 +74,10 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
     final url = _url;
     if (url == null) return;
     unawaited(WakelockPlus.enable());
-    _applyOrientation(url.path);
+    if (widget.zenFish) {
+      _landscape = true;
+      _setLandscape(true);
+    }
     _ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       // Game tidak bisa di-zoom (pinch / double tap).
@@ -93,10 +85,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
       ..setBackgroundColor(_kSky)
       ..addJavaScriptChannel('ZenimeBridge', onMessageReceived: (m) => _onMessage(m.message))
       ..setNavigationDelegate(NavigationDelegate(
-        onPageStarted: (pageUrl) {
-          // Pindah halaman (mis. dari Town ke Ludo): suara meja ditutup.
-          _voiceLeave();
-          _applyOrientation(Uri.tryParse(pageUrl)?.path ?? '');
+        onPageStarted: (_) {
           if (mounted) setState(() => _loading = true);
         },
         onPageFinished: (_) {
@@ -125,14 +114,6 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
       ..loadRequest(url);
   }
 
-  /// Town & Pulau Pancing = landscape + layar penuh; halaman game lain kembali tegak.
-  void _applyOrientation(String path) {
-    final want = path.startsWith('/town') || path.startsWith('/pancing');
-    if (want == _landscape) return;
-    _landscape = want;
-    _setLandscape(want);
-  }
-
   void _setLandscape(bool want) {
     if (want) {
       unawaited(SystemChrome.setPreferredOrientations(
@@ -146,11 +127,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
 
   @override
   void dispose() {
-    if (_landscape) {
-      unawaited(SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]));
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    }
-    _voiceLeave();
+    if (_landscape) _setLandscape(false);
     unawaited(WakelockPlus.disable());
     super.dispose();
   }
@@ -189,173 +166,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
       case 'close':
         // pop() langsung (bukan maybePop) supaya tidak tertahan PopScope.
         if (mounted) Navigator.of(context).pop();
-      case 'voice':
-        _onVoice(msg);
-      case 'nobar':
-        if (msg['action'] == 'watch') unawaited(_nobarWatch());
-        if (msg['action'] == 'start') {
-          final ch = msg['channel'];
-          if (ch is int && ch >= 1) unawaited(_nobarStart(ch));
-        }
     }
-  }
-
-  // ================================================================ Panggung Nobar
-
-  void _webToast(String text) {
-    final ctrl = _ctrl;
-    if (ctrl == null || !mounted) return;
-    unawaited(ctrl
-        .runJavaScript('window.zenimeReceive && window.zenimeReceive(${jsonEncode({'type': 'toast', 'text': text})});')
-        .catchError((Object _) {}));
-  }
-
-  String _errText(Object e) {
-    final s = e.toString().replaceFirst('Exception: ', '').replaceFirst('NobarException: ', '').trim();
-    return s.isEmpty || s.length > 120 ? 'Gagal membuka Nobar, coba lagi' : s;
-  }
-
-  /// Buka layar lain dari Town: layar tegak dulu, lalu kembali mendatar dan
-  /// Town disinkron ulang setelah kembali.
-  Future<void> _outsideTown(Future<void> Function() go) async {
-    _voiceLeave();
-    final town = _landscape;
-    if (town) _setLandscape(false);
-    try {
-      await go();
-    } finally {
-      if (mounted && town && _landscape) _setLandscape(true);
-      final ctrl = _ctrl;
-      if (ctrl != null && mounted) {
-        unawaited(ctrl
-            .runJavaScript('window.zenimeReceive && window.zenimeReceive({"type":"resume"});')
-            .catchError((Object _) {}));
-      }
-    }
-  }
-
-  /// Nonton tayangan di panggung: masuk room Nobar-nya tanpa kode.
-  Future<void> _nobarWatch() async {
-    if (_nobarBusy) return;
-    _nobarBusy = true;
-    try {
-      final d = await callAuthedFunction(ref.read(supabaseDioProvider), 'town', {'action': 'stage_join'});
-      final id = d is Map ? d['room_id'] : null;
-      if (id is! String) throw Exception('Tayangan tidak ditemukan');
-      final room = await ref.read(nobarRepositoryProvider).get(id);
-      if (!mounted) return;
-      await _outsideTown(() => openNobarRoom(context, room));
-    } catch (e) {
-      _webToast(_errText(e));
-    } finally {
-      _nobarBusy = false;
-    }
-  }
-
-  /// Panggung kosong: pakai room Nobar yang aku host (kalau ada), atau pilih
-  /// anime dulu; room yang dibuat nanti otomatis dipasang ke panggung.
-  Future<void> _nobarStart(int channel) async {
-    if (_nobarBusy) return;
-    _nobarBusy = true;
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      final repo = ref.read(nobarRepositoryProvider);
-      NobarRoom? hosted;
-      for (final r in await repo.myRooms()) {
-        if (r.isHost(uid)) hosted = r;
-      }
-      if (!mounted) return;
-      if (hosted != null) {
-        final room = hosted;
-        await callAuthedFunction(ref.read(supabaseDioProvider), 'town',
-            {'action': 'stage_set', 'room_id': room.id, 'channel': channel});
-        if (!mounted) return;
-        await _outsideTown(() => openNobarRoom(context, room));
-        return;
-      }
-      TownStageLink.arm(channel);
-      await _outsideTown(() => Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(builder: (_) => const TownNobarPickScreen()),
-          ));
-      TownStageLink.disarm();
-    } catch (e) {
-      _webToast(_errText(e));
-    } finally {
-      _nobarBusy = false;
-    }
-  }
-
-  // ================================================================ voice Town
-
-  void _onVoice(Map<String, dynamic> msg) {
-    switch (msg['action']) {
-      case 'join':
-        final table = msg['table'];
-        final pid = msg['pid'];
-        if (table is! String || !_tableRe.hasMatch(table) || pid is! String || pid.isEmpty) return;
-        unawaited(_voiceJoin(table, pid));
-      case 'leave':
-        _voiceLeave();
-      case 'mic':
-        unawaited(_voice?.toggleMic());
-      case 'muteAll':
-        final v = _voice;
-        if (v != null) v.setMuteAll(!v.muteAll);
-      case 'speaker':
-        unawaited(_voice?.toggleSpeaker());
-    }
-  }
-
-  Future<void> _voiceJoin(String table, String pid) async {
-    _voiceLeave();
-    final dio = ref.read(supabaseDioProvider);
-    final v = NobarVoice(
-      myUid: pid,
-      fetchToken: () async {
-        final d = await callAuthedFunction(dio, 'town-voice-token', {'table': table});
-        if (d is Map) return NobarVoiceToken.fromJson(Map<String, dynamic>.from(d));
-        throw Exception('Token suara tidak valid');
-      },
-    );
-    _voice = v;
-    _voiceStarting = true;
-    v.addListener(_pushVoice);
-    _pushVoice();
-    await v.start();
-    if (!identical(_voice, v)) return;
-    _voiceStarting = false;
-    _pushVoice();
-  }
-
-  void _voiceLeave() {
-    final v = _voice;
-    if (v == null) return;
-    _voice = null;
-    _voiceStarting = false;
-    v.removeListener(_pushVoice);
-    v.dispose();
-  }
-
-  /// Kirim status suara ke web (siapa yang ngomong / mic nyala).
-  void _pushVoice() {
-    final v = _voice;
-    final ctrl = _ctrl;
-    if (v == null || ctrl == null || !mounted) return;
-    final ids = v.remoteIds;
-    final data = {
-      'type': 'voice',
-      'on': v.started,
-      'starting': _voiceStarting && !v.started,
-      'mic': v.micOn,
-      'muteAll': v.muteAll,
-      'speaker': v.speakerOn,
-      'speaking': [if (v.meSpeaking) v.myUid, ...ids.where((id) => v.peer(id).speaking)],
-      'micOn': [if (v.micOn) v.myUid, ...ids.where((id) => v.peer(id).micOn)],
-      'notice': v.notice,
-    };
-    unawaited(ctrl
-        .runJavaScript('window.zenimeReceive && window.zenimeReceive(${jsonEncode(data)});')
-        .catchError((Object _) {}));
   }
 
   /// Kirim Firebase ID token + nama/avatar ke web. Nama & avatar cuma
@@ -391,7 +202,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
     } catch (_) {}
   }
 
-  /// Tombol kembali: kalau game dibuka dari Zenime Town, kembali ke Town dulu.
+  /// Tombol kembali: mundur satu halaman dulu kalau ada, baru tanya keluar.
   Future<void> _onBack() async {
     final ctrl = _ctrl;
     if (ctrl != null) {
@@ -461,10 +272,10 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
         value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
         child: Scaffold(
           backgroundColor: _kSky,
-          // Di Town keyboard menimpa layar (kotak chat ada di atas), bukan
+          // Di ZenFish keyboard menimpa layar (kotak chat ada di atas), bukan
           // mengecilkan WebView; kalau mengecil, peta ikut terangkat.
           resizeToAvoidBottomInset: !_landscape,
-          // Town landscape: tanpa SafeArea supaya WebView menutup area kamera
+          // ZenFish landscape: tanpa SafeArea supaya WebView menutup area kamera
           // (poni) juga; kalau pakai SafeArea, sisi kiri jadi strip biru.
           body: SafeArea(
             left: !_landscape,
@@ -474,7 +285,7 @@ class _LudoWebViewScreenState extends ConsumerState<LudoWebViewScreen> {
             child: ctrl == null
                 ? _Message(
                     icon: Icons.hourglass_empty_rounded,
-                    text: 'Ludo segera hadir.',
+                    text: '${widget.zenFish ? 'ZenFish' : 'Ludo'} segera hadir.',
                     buttonText: 'Kembali',
                     onPressed: () => Navigator.of(context).maybePop(),
                   )

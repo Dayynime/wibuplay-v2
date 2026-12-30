@@ -583,8 +583,8 @@ class _NobarScreenState extends ConsumerState<NobarScreen> with WidgetsBindingOb
               Uri.parse(link),
               // Film MovieBox butuh header CDN (Cookie / Referer); anime pakai
               // Referer Animein (CDN storages.animein.net menolak tanpa Referer).
-              httpHeaders: TokuNetwork.isTokuHost(link)
-                  ? TokuNetwork.streamHeaders
+              httpHeaders: _args.$1.startsWith('toku_') || TokuNetwork.isTokuHost(link)
+                  ? TokuNetwork.streamHeaders(link)
                   : isDonghuaMovieId(_args.$1)
                       ? AnichinNetwork.headersFor(link)
                       : (MovieBoxNetwork.headersFor(link) ?? animeVideoHeaders(link)),

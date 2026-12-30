@@ -467,9 +467,9 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
                 giverClanTags: ref.watch(topGiversProvider).valueOrNull?.clanTags ?? const {},
                 onGiverClick: () => Navigator.of(context)
                     .push<void>(fadeRoute(const TopGiverScreen())),
+                onZenFishClick: () => Navigator.of(context)
+                    .push<void>(fadeRoute(const LudoWebViewScreen.zenFish())),
                 onTokuClick: () => openToku(context),
-                onTownClick: () => Navigator.of(context)
-                    .push<void>(fadeRoute(const LudoWebViewScreen(path: '/town/'))),
                 onTintChanged: (url) => _tintUrl.value = url,
                 onItemClick: (item) {
                   final id = item.id;

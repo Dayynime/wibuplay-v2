@@ -46,8 +46,8 @@ class NetImage extends StatelessWidget {
     }
     // Poster film MovieBox (riwayat / download): tanpa Referer API anime.
     if (host.endsWith('aoneroom.com')) return MovieBoxNetwork.imageHeaders;
-    // Poster tokusatsuindo (WordPress): cukup User-Agent biasa.
-    if (host.contains('tokusatsuindo')) return TokuNetwork.imageHeaders;
+    // Poster situs Tokusatsu (WordPress): cukup User-Agent biasa.
+    if (TokuNetwork.isTokuHost(url)) return TokuNetwork.imageHeaders;
     return netImageHeaders;
   }
 

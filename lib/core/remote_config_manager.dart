@@ -107,6 +107,14 @@ class RemoteConfigManager {
   // URL web game Ludo (dibuka di WebView). Contoh nilai: https://ludo.zenime.biz.id
   static const String _keyLudoWebUrl = 'ludo_web_url';
 
+  // URL lengkap game ZenFish (dibuka di WebView, mendatar).
+  // Contoh nilai: https://ludo.zenime.biz.id/pancing/
+  static const String _keyZenFishUrl = 'zenfish_url';
+
+  // Base URL situs Tokusatsu, dipanggil LANGSUNG dari app.
+  // Contoh nilai: https://www.tokusatsuindo.com
+  static const String _keyTokusatsuBaseUrl = 'tokusatsu_base_url';
+
   // Header Referer buat API/gambar/download Animein. TANPA fallback hardcode.
   static const String _keyApiReferer = 'api_referer';
 
@@ -233,10 +241,26 @@ class RemoteConfigManager {
 
   /// URL web game Ludo, murni dari Remote Config `ludo_web_url`. Hanya https.
   /// null kalau kosong / bukan https / belum pernah fetch sukses (TANPA fallback).
-  static Uri? get ludoWebUrl {
+  static Uri? get ludoWebUrl => _httpsUri(_keyLudoWebUrl);
+
+  /// URL lengkap game ZenFish, murni dari Remote Config `zenfish_url`. Hanya
+  /// https. null kalau kosong / bukan https / belum pernah fetch sukses.
+  static Uri? get zenFishUrl => _httpsUri(_keyZenFishUrl);
+
+  /// Base URL situs Tokusatsu (tanpa "/" akhir), murni dari Remote Config
+  /// `tokusatsu_base_url`. null kalau kosong / belum pernah fetch sukses.
+  static String? get tokusatsuBaseUrl {
+    var v = _httpsUri(_keyTokusatsuBaseUrl)?.toString() ?? '';
+    while (v.endsWith('/')) {
+      v = v.substring(0, v.length - 1);
+    }
+    return v.isEmpty ? null : v;
+  }
+
+  static Uri? _httpsUri(String key) {
     final rc = _instance;
     if (rc == null) return null;
-    final v = rc.getString(_keyLudoWebUrl).trim();
+    final v = rc.getString(key).trim();
     if (v.isEmpty) return null;
     final u = Uri.tryParse(v);
     if (u == null || u.scheme != 'https' || u.host.isEmpty) return null;

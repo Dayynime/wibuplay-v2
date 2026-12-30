@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/remote_config_manager.dart';
+
 // =============================================================================
-// Tokusatsu (sumber: tokusatsuindo.com, WordPress).
+// Tokusatsu (sumber: situs WordPress, alamatnya dari Remote Config
+// `tokusatsu_base_url`; alamat player dibaca otomatis dari halaman episode).
 //
 // - Daftar / kategori / cari  -> REST API WordPress (JSON, paling awet).
 // - Beranda "Series Tayang" & "Movie & Special" -> HTML beranda (kartu gmp-card).
@@ -17,20 +20,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class TokuNetwork {
   TokuNetwork._();
 
-  static const base = 'https://www.tokusatsuindo.com';
-  static const playerBase = 'https://player.tokusatsuindo.com';
+  /// Base URL situs (tanpa "/" akhir), null kalau Remote Config belum diisi.
+  static String? get base => RemoteConfigManager.tokusatsuBaseUrl;
+
+  /// "https://host/" dari sebuah URL, untuk header Referer.
+  static String originOf(String url) {
+    final u = Uri.tryParse(url);
+    return u == null || !u.hasScheme || u.host.isEmpty ? '' : '${u.scheme}://${u.host}/';
+  }
+
   static const userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
 
   static const imageHeaders = {'User-Agent': userAgent};
 
   /// Header untuk memutar stream.php (Referer tidak wajib, dikirim untuk jaga-jaga).
-  static const streamHeaders = {
-    'User-Agent': userAgent,
-    'Referer': '$playerBase/',
-  };
+  static Map<String, String> streamHeaders(String url) {
+    final origin = originOf(url);
+    return {'User-Agent': userAgent, if (origin.isNotEmpty) 'Referer': origin};
+  }
 
-  static bool isTokuHost(String url) => (Uri.tryParse(url)?.host ?? '').contains('tokusatsuindo');
+  /// true = alamat di domain situs Tokusatsu (termasuk subdomainnya).
+  static bool isTokuHost(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    final site = (Uri.tryParse(base ?? '')?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
+    return host.isNotEmpty && site.isNotEmpty && (host == site || host.endsWith('.$site'));
+  }
 }
 
 // ------------------------------------------------------------------ model
@@ -222,7 +237,6 @@ String _fullImage(String src) => src.replaceAll(RegExp(r'-\d{2,4}x\d{2,4}(?=\.(?
 class TokuRepository {
   TokuRepository()
       : _dio = Dio(BaseOptions(
-          baseUrl: TokuNetwork.base,
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 25),
           headers: {'User-Agent': TokuNetwork.userAgent},
@@ -232,16 +246,23 @@ class TokuRepository {
   final Dio _dio;
   List<TokuCategory>? _categories;
 
+  /// Dibaca tiap request supaya selalu ikut nilai Remote Config terbaru.
+  String get _base {
+    final b = TokuNetwork.base;
+    if (b == null) throw Exception('Sumber Tokusatsu belum siap, coba lagi nanti');
+    return b;
+  }
+
   Future<String> _html(String pathOrUrl, {String? referer}) async {
     final r = await _dio.get<String>(
-      pathOrUrl,
+      pathOrUrl.startsWith('/') ? '$_base$pathOrUrl' : pathOrUrl,
       options: Options(headers: {if (referer != null) 'Referer': referer}),
     );
     return r.data ?? '';
   }
 
   Future<dynamic> _json(String path, Map<String, dynamic> q) async {
-    final r = await _dio.get<String>(path, queryParameters: q);
+    final r = await _dio.get<String>('$_base$path', queryParameters: q);
     return jsonDecode(r.data ?? 'null');
   }
 
@@ -407,15 +428,15 @@ class TokuRepository {
   // -------------------------------------------------------------- episode
 
   static final _embedRe = RegExp(r'data-embed="([A-Za-z0-9+/=]+)"');
-  static final _iframeSrcRe = RegExp(r'src="(https://player\.tokusatsuindo\.com/[^"]+)"');
-  static final _pSrcRe = RegExp(r'data-src="(https://player\.tokusatsuindo\.com/p/[^"]+)"');
-  static final _streamRe = RegExp(r'https://player\.tokusatsuindo\.com/stream\.php\?t=[A-Za-z0-9._\-]+');
+  static final _iframeSrcRe = RegExp(r'src="(https://(?:player\.[^"/]+/|[^"/]+/x/)[^"]+)"');
+  static final _pSrcRe = RegExp(r'data-src="(https://[^"/]+/p/[^"]+)"');
+  static final _streamRe = RegExp(r'https://[A-Za-z0-9.\-]+/stream\.php\?t=[A-Za-z0-9._\-]+');
   static final _driveRe = RegExp(r'https://drive\.google\.com/file/d/[A-Za-z0-9_\-]+/preview');
   static final _h1Re = RegExp(r'<h1>([\s\S]*?)</h1>');
   static final _posterRe = RegExp(r'class="gmp-detail__poster" src="([^"]+)"');
   static final _metaRe = RegExp(r'<div class="gmp-detail__meta">([\s\S]*?)</div>');
   static final _spanRe = RegExp(r'<span>([^<]+)</span>');
-  static final _catLinkRe = RegExp(r'<a href="https://www\.tokusatsuindo\.com/([^"]+)/">([^<]+)</a>');
+  static final _catLinkRe = RegExp(r'<a href="https?://[^"/]+/([^"]+)/">([^<]+)</a>');
   static final _sourceRe = RegExp(r'gmp-player-source"><span>Sumber</span><div>([\s\S]*?)</div>');
   static final _relRe = RegExp(
     r'<article class="gmp-recommendation-card">\s*<a class="gmp-recommendation-card__poster" href="([^"]+)"><img src="([^"]+)"[\s\S]*?<h3><a[^>]*>([\s\S]*?)</a></h3>',
@@ -440,10 +461,10 @@ class TokuRepository {
     final backups = <String>[];
     final xUrl = _xUrlCache[slug];
     if (xUrl != null) {
-      final x = await _html(xUrl, referer: '${TokuNetwork.base}/');
+      final x = await _html(xUrl, referer: '$_base/');
       final pUrl = _pSrcRe.firstMatch(x)?.group(1)?.replaceAll('&amp;', '&');
       // Beberapa versi player langsung memuat stream di /x/.
-      final first = pUrl == null ? x : await _html(pUrl, referer: '${TokuNetwork.playerBase}/');
+      final first = pUrl == null ? x : await _html(pUrl, referer: TokuNetwork.originOf(xUrl));
       stream = _streamRe.firstMatch(first)?.group(0);
       backups.addAll(_driveRe.allMatches(first).map((m) => m.group(0)!).toSet());
     }
@@ -562,25 +583,31 @@ String tokuGroupOfPath(String seg) {
   return 'other';
 }
 
-const _tokuUploads = 'https://www.tokusatsuindo.com/wp-content/uploads';
+/// Alamat gambar di folder upload situs ('' kalau Remote Config belum diisi).
+String _tokuUpload(String path) {
+  final b = TokuNetwork.base;
+  return b == null ? '' : '$b/wp-content/uploads/$path';
+}
 
 /// Ikon menu situs untuk Movie & Special.
-const tokuMovieIcon = '$_tokuUploads/2021/08/kikcaider-chubi.png';
+String get tokuMovieIcon => _tokuUpload('2021/08/kikcaider-chubi.png');
 
 /// Tab franchise di halaman Tokusatsu: label, slug kategori induk, ikon
 /// (sama dengan menu situs) dan warna kartu.
 class TokuFranchise {
-  const TokuFranchise(this.label, this.slugs, this.icon, this.color);
+  const TokuFranchise(this.label, this.slugs, this._icon, this.color);
   final String label;
   final List<String> slugs;
-  final String icon;
+  final String _icon;
   final int color;
 
+  String get icon => _tokuUpload(_icon);
+
   static const all = [
-    TokuFranchise('Kamen Rider', ['kamen-rider'], '$_tokuUploads/2021/08/kamen-chubi.png', 0xFF1D5E3A),
-    TokuFranchise('Super Sentai', ['super-sentai'], '$_tokuUploads/2021/08/sentaicbui.png', 0xFF8A2C2C),
-    TokuFranchise('Ultraman', ['ultraman'], '$_tokuUploads/2021/08/ultachub.png', 0xFF24508A),
-    TokuFranchise('Lainnya', ['other-tokusatsu', 'garo'], '$_tokuUploads/2021/08/gavancbiu.png', 0xFF6B4A12),
+    TokuFranchise('Kamen Rider', ['kamen-rider'], '2021/08/kamen-chubi.png', 0xFF1D5E3A),
+    TokuFranchise('Super Sentai', ['super-sentai'], '2021/08/sentaicbui.png', 0xFF8A2C2C),
+    TokuFranchise('Ultraman', ['ultraman'], '2021/08/ultachub.png', 0xFF24508A),
+    TokuFranchise('Lainnya', ['other-tokusatsu', 'garo'], '2021/08/gavancbiu.png', 0xFF6B4A12),
   ];
 }
 

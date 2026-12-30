@@ -96,7 +96,7 @@ class TokuSeriesScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'Sub Indonesia • tokusatsuindo.com',
+                              'Sub Indonesia',
                               style: TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                             ),
                             const SizedBox(height: 14),

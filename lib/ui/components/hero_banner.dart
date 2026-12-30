@@ -12,8 +12,8 @@ import '../../data/models/clan_models.dart';
 import '../../data/models/support_models.dart';
 import '../../data/models/xp_models.dart';
 import 'hero_slides.dart';
+import 'hero_zenfish_slide.dart';
 import 'hero_toku_slide.dart';
-import 'hero_town_slide.dart';
 import 'net_image.dart';
 
 bool _blank(String? s) => s == null || s.trim().isEmpty;
@@ -43,8 +43,8 @@ class HeroBanner extends StatefulWidget {
     this.topGivers = const [],
     this.giverClanTags = const {},
     this.onGiverClick,
+    this.onZenFishClick,
     this.onTokuClick,
-    this.onTownClick,
     this.onTintChanged,
   });
 
@@ -66,11 +66,11 @@ class HeroBanner extends StatefulWidget {
   final Map<String, String> giverClanTags;
   final VoidCallback? onGiverClick;
 
-  /// Slide promosi Tokusatsu di urutan paling awal (null = slide tidak ada).
-  final VoidCallback? onTokuClick;
+  /// Slide promosi ZenFish di urutan paling awal (null = slide tidak ada).
+  final VoidCallback? onZenFishClick;
 
-  /// Slide promosi Zenime Town (setelah Tokusatsu; null = slide tidak ada).
-  final VoidCallback? onTownClick;
+  /// Slide promosi Tokusatsu, setelah ZenFish (null = slide tidak ada).
+  final VoidCallback? onTokuClick;
 
   /// Gambar anime yang sedang tampil (untuk latar "ikut warna poster");
   /// null saat slide yang tampil bukan slide anime.
@@ -92,10 +92,10 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
       AnimationController(vsync: this, duration: _rotateEvery)
         ..addStatusListener(_onRotationDone);
 
-  /// Posisi slide poster anime: setelah slide promosi (Tokusatsu, Zenime Town).
-  int get _tokuPage => widget.onTokuClick != null ? 0 : -1;
-  int get _townPage => widget.onTownClick != null ? (_tokuPage + 1) : -1;
-  int get _animePage => (widget.onTokuClick != null ? 1 : 0) + (widget.onTownClick != null ? 1 : 0);
+  /// Posisi slide poster anime: setelah slide promosi (ZenFish, Tokusatsu).
+  int get _zenFishPage => widget.onZenFishClick != null ? 0 : -1;
+  int get _tokuPage => widget.onTokuClick != null ? _zenFishPage + 1 : -1;
+  int get _animePage => (widget.onZenFishClick != null ? 1 : 0) + (widget.onTokuClick != null ? 1 : 0);
 
   @override
   void initState() {
@@ -194,10 +194,10 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
     final index = _animeIndex < items.length ? _animeIndex : 0;
 
     final hasLeaderboard = widget.topXp.isNotEmpty || widget.topClans.isNotEmpty;
-    // Urutan slide: Tokusatsu (promosi) -> Zenime Town (promosi) -> poster
+    // Urutan slide: ZenFish (promosi) -> Tokusatsu (promosi) -> poster
     // anime -> Top Giver -> Top Leaderboard -> Top Support.
+    final zenFishPage = _zenFishPage;
     final tokuPage = _tokuPage;
-    final townPage = _townPage;
     var next = _animePage + 1;
     final giverPage = widget.topGivers.isNotEmpty ? next++ : -1;
     final lbPage = hasLeaderboard ? next++ : -1;
@@ -222,6 +222,16 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
                   itemCount: pageCount,
                   onPageChanged: _onPageChanged,
                   itemBuilder: (context, page) {
+                    if (page == zenFishPage) {
+                      return _SlideHost(
+                        controller: _pager,
+                        index: page,
+                        builder: (context, active, offset) => HeroZenFishSlide(
+                          active: active,
+                          onTap: widget.onZenFishClick!,
+                        ),
+                      );
+                    }
                     if (page == tokuPage) {
                       return _SlideHost(
                         controller: _pager,
@@ -229,16 +239,6 @@ class _HeroBannerState extends State<HeroBanner> with SingleTickerProviderStateM
                         builder: (context, active, offset) => HeroTokuSlide(
                           active: active,
                           onTap: widget.onTokuClick!,
-                        ),
-                      );
-                    }
-                    if (page == townPage) {
-                      return _SlideHost(
-                        controller: _pager,
-                        index: page,
-                        builder: (context, active, offset) => HeroTownSlide(
-                          active: active,
-                          onTap: widget.onTownClick!,
                         ),
                       );
                     }

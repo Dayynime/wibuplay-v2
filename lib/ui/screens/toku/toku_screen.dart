@@ -12,7 +12,7 @@ import '../../components/net_image.dart';
 import '../../glass/glass.dart';
 import 'toku_widgets.dart';
 
-/// Halaman Tokusatsu (sumber tokusatsuindo.com). Beranda berupa hub: kartu
+/// Halaman Tokusatsu (sumber dari Remote Config). Beranda berupa hub: kartu
 /// franchise (ikon sama dengan menu situs), lanjut nonton, Series Tayang,
 /// Movie & Special, lalu daftar episode terbaru. Tab franchise berisi grid
 /// series, tab Movie berisi semua movie.
