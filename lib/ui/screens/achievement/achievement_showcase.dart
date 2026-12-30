@@ -100,7 +100,7 @@ class AchievementShowcase extends ConsumerWidget {
                           Expanded(
                             child: Column(
                               children: [
-                                AchievementEmblem(shape: d.shape, icon: d.icon, tier: tiers[d.id] ?? 0, size: 62),
+                                AchievementEmblem(id: d.id, tier: tiers[d.id] ?? 0, size: 66),
                                 const SizedBox(height: 6),
                                 Text(
                                   d.title,
@@ -162,8 +162,7 @@ class AchievementShowcase extends ConsumerWidget {
                   Column(
                     children: [
                       AchievementEmblem(
-                        shape: d.shape,
-                        icon: d.icon,
+                        id: d.id,
                         tier: tiers[d.id] ?? 0,
                         size: 84,
                         animate: false,

@@ -28,25 +28,19 @@ extension AchCategoryLabel on AchCategory {
       };
 }
 
-/// Bentuk inti emblem (lihat AchievementEmblem).
-enum AchShape { shield, star, hex, pent, circle, diamond }
-
 class AchievementDef {
   AchievementDef({
     required this.id,
     required this.title,
     required this.category,
-    required this.shape,
-    required this.icon,
     required this.tiers,
     required this.describe,
   });
 
+  /// Juga nama gambar badge: assets/achievements/<id>_<tier 1..4>.webp.
   final String id;
   final String title;
   final AchCategory category;
-  final AchShape shape;
-  final IconData icon;
 
   /// Syarat Tier I..IV (Perunggu, Perak, Emas, Legenda), naik.
   final List<int> tiers;
@@ -74,8 +68,6 @@ final List<AchievementDef> kAchievements = [
     id: 'penonton',
     title: 'Penonton Sejati',
     category: AchCategory.menonton,
-    shape: AchShape.shield,
-    icon: Icons.play_arrow_rounded,
     tiers: const [10, 100, 500, 1000],
     describe: (n) => 'Tonton ${_fmt(n)} episode',
   ),
@@ -83,8 +75,6 @@ final List<AchievementDef> kAchievements = [
     id: 'tamat',
     title: 'Tamat',
     category: AchCategory.menonton,
-    shape: AchShape.star,
-    icon: Icons.check_rounded,
     tiers: const [1, 10, 50, 150],
     describe: (n) => 'Tamatkan ${_fmt(n)} anime',
   ),
@@ -92,8 +82,6 @@ final List<AchievementDef> kAchievements = [
     id: 'film',
     title: 'Pecinta Film',
     category: AchCategory.menonton,
-    shape: AchShape.diamond,
-    icon: Icons.movie_rounded,
     tiers: const [5, 25, 100, 300],
     describe: (n) => 'Tonton ${_fmt(n)} film sampai selesai',
   ),
@@ -101,8 +89,6 @@ final List<AchievementDef> kAchievements = [
     id: 'series',
     title: 'Pemburu Series',
     category: AchCategory.menonton,
-    shape: AchShape.hex,
-    icon: Icons.live_tv_rounded,
     tiers: const [1, 5, 20, 50],
     describe: (n) => 'Tamatkan ${_fmt(n)} series',
   ),
@@ -110,8 +96,6 @@ final List<AchievementDef> kAchievements = [
     id: 'donghua',
     title: 'Donghua Lover',
     category: AchCategory.menonton,
-    shape: AchShape.circle,
-    icon: Icons.auto_awesome_rounded,
     tiers: const [10, 100, 300, 800],
     describe: (n) => 'Tonton ${_fmt(n)} episode donghua',
   ),
@@ -119,8 +103,6 @@ final List<AchievementDef> kAchievements = [
     id: 'jam',
     title: 'Jam Terbang',
     category: AchCategory.menonton,
-    shape: AchShape.pent,
-    icon: Icons.schedule_rounded,
     tiers: const [10, 100, 500, 1500],
     describe: (n) => 'Total ${_fmt(n)} jam menonton',
   ),
@@ -129,8 +111,6 @@ final List<AchievementDef> kAchievements = [
     id: 'begadang',
     title: 'Begadang',
     category: AchCategory.kebiasaan,
-    shape: AchShape.hex,
-    icon: Icons.nightlight_round,
     tiers: const [1, 10, 30, 100],
     describe: (n) => 'Nonton jam 00–04 di ${_fmt(n)} hari',
   ),
@@ -138,8 +118,6 @@ final List<AchievementDef> kAchievements = [
     id: 'maraton',
     title: 'Maraton',
     category: AchCategory.kebiasaan,
-    shape: AchShape.pent,
-    icon: Icons.bolt_rounded,
     tiers: const [5, 10, 20, 40],
     describe: (n) => 'Tonton ${_fmt(n)} episode dalam sehari',
   ),
@@ -147,8 +125,6 @@ final List<AchievementDef> kAchievements = [
     id: 'pagi',
     title: 'Pagi Cerah',
     category: AchCategory.kebiasaan,
-    shape: AchShape.circle,
-    icon: Icons.wb_sunny_rounded,
     tiers: const [1, 10, 30, 100],
     describe: (n) => 'Nonton jam 05–07 di ${_fmt(n)} hari',
   ),
@@ -156,8 +132,6 @@ final List<AchievementDef> kAchievements = [
     id: 'setia',
     title: 'Setia',
     category: AchCategory.kebiasaan,
-    shape: AchShape.star,
-    icon: Icons.local_fire_department_rounded,
     tiers: const [3, 7, 30, 100],
     describe: (n) => 'Nonton ${_fmt(n)} hari berturut-turut',
   ),
@@ -166,8 +140,6 @@ final List<AchievementDef> kAchievements = [
     id: 'nobar',
     title: 'Nobar Master',
     category: AchCategory.sosial,
-    shape: AchShape.circle,
-    icon: Icons.groups_rounded,
     tiers: const [1, 10, 50, 150],
     describe: (n) => 'Ikut ${_fmt(n)} sesi Nobar',
   ),
@@ -175,8 +147,6 @@ final List<AchievementDef> kAchievements = [
     id: 'komen',
     title: 'Tukang Komen',
     category: AchCategory.sosial,
-    shape: AchShape.diamond,
-    icon: Icons.chat_bubble_rounded,
     tiers: const [5, 50, 200, 1000],
     describe: (n) => 'Kirim ${_fmt(n)} komentar',
   ),
@@ -184,8 +154,6 @@ final List<AchievementDef> kAchievements = [
     id: 'danmaku',
     title: 'Danmaku',
     category: AchCategory.sosial,
-    shape: AchShape.shield,
-    icon: Icons.subtitles_rounded,
     tiers: const [10, 100, 500, 2000],
     describe: (n) => 'Kirim ${_fmt(n)} danmaku',
   ),
@@ -193,8 +161,6 @@ final List<AchievementDef> kAchievements = [
     id: 'clan',
     title: 'Anggota Clan',
     category: AchCategory.sosial,
-    shape: AchShape.hex,
-    icon: Icons.flag_rounded,
     tiers: const [1, 30, 100, 365],
     describe: (n) => 'Aktif di clan selama ${_fmt(n)} hari',
   ),

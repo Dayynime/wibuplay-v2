@@ -196,7 +196,7 @@ class _AchCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
           child: Column(
             children: [
-              AchievementEmblem(shape: def.shape, icon: def.icon, tier: tier, size: 112),
+              AchievementEmblem(id: def.id, tier: tier, size: 120, animate: false),
               const SizedBox(height: 8),
               Text(
                 def.title,
@@ -260,7 +260,7 @@ Future<void> showAchievementDetail(BuildContext context, AchievementDef def) {
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
               ),
-              AchievementEmblem(shape: def.shape, icon: def.icon, tier: tier, size: 170),
+              AchievementEmblem(id: def.id, tier: tier, size: 190),
               const SizedBox(height: 10),
               Text(def.title.toUpperCase(), style: _orb(18, w: FontWeight.w800, ls: 1.6)),
               const SizedBox(height: 4),
@@ -275,10 +275,10 @@ Future<void> showAchievementDetail(BuildContext context, AchievementDef def) {
                   child: Row(
                     children: [
                       AchievementEmblem(
-                        shape: def.shape,
-                        icon: def.icon,
-                        tier: tier >= i ? i : 0,
-                        size: 52,
+                        id: def.id,
+                        tier: i,
+                        locked: tier < i,
+                        size: 60,
                         animate: false,
                       ),
                       const SizedBox(width: 12),
@@ -421,7 +421,7 @@ class _AchToastState extends State<_AchToast> with SingleTickerProviderStateMixi
                 ),
                 child: Row(
                   children: [
-                    AchievementEmblem(shape: widget.def.shape, icon: widget.def.icon, tier: widget.tier, size: 58),
+                    AchievementEmblem(id: widget.def.id, tier: widget.tier, size: 58),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

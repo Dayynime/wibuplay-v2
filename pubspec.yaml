@@ -75,5 +75,6 @@ flutter:
     - assets/images/pancing_preview.webp
     - assets/frames/
     - assets/ranks/
+    - assets/achievements/
     - assets/zenfish_promo/
     - assets/respect/
