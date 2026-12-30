@@ -15,6 +15,7 @@ import 'admin_sticker_tab.dart';
 import 'admin_flash_sale_tab.dart';
 import 'admin_wallpaper_tab.dart';
 import '../../glass/glass.dart';
+import '../chat/chat_mute.dart' show showChatMuteSheet;
 
 const Color _banRed = Color(0xFFE53935);
 const Color _banRedSoft = Color(0xFFE57373);
@@ -88,6 +89,14 @@ String _roleName(ZenimeRole r) {
       return 'Security';
   }
 }
+
+/// Peringkat role untuk mute, sama dengan `_chat_role_rank` di server.
+int _muteRank(ZenimeRole? r) => switch (r) {
+      ZenimeRole.developer => 3,
+      ZenimeRole.admin => 2,
+      ZenimeRole.moderator => 1,
+      _ => 0,
+    };
 
 /// Panel Admin (port AdminScreen.kt). Hanya untuk user yang punya role
 /// (developer/admin/moderator). Role dicek ulang ke server saat layar dibuka,
@@ -731,6 +740,7 @@ class _UserListTabState extends ConsumerState<_UserListTab> {
           myRole: widget.myRole,
           busy: widget.busy,
           onSetRole: () => _setRole(u),
+          onMute: () => showChatMuteSheet(context, ref, uid: u.firebaseUid, name: u.displayName),
           onBanDevice: () => _banDevice(u),
           onUnbanDevice: () => _unbanDevice(u),
           onBanAccount: () => _banAccount(u),
@@ -748,6 +758,7 @@ class _UserRow extends StatelessWidget {
     required this.myRole,
     required this.busy,
     required this.onSetRole,
+    required this.onMute,
     required this.onBanDevice,
     required this.onUnbanDevice,
     required this.onBanAccount,
@@ -759,6 +770,7 @@ class _UserRow extends StatelessWidget {
   final ZenimeRole myRole;
   final bool busy;
   final VoidCallback onSetRole;
+  final VoidCallback onMute;
   final VoidCallback onBanDevice;
   final VoidCallback onUnbanDevice;
   final VoidCallback onBanAccount;
@@ -770,6 +782,8 @@ class _UserRow extends StatelessWidget {
     final roleInfo = roleInfoFrom(user.role, user.badgeColor);
     final isDev = myRole == ZenimeRole.developer;
     final canBanAccount = isDev || myRole == ZenimeRole.admin;
+    // Mute hanya ke user dengan role lebih rendah (dicek ulang di server).
+    final canMute = _muteRank(entryRole) < _muteRank(myRole);
     // Tombol Unban Device butuh device terakhir user; kalau tidak ada, nonaktif.
     final hasDevice = (user.lastDeviceId ?? '').isNotEmpty;
 
@@ -859,6 +873,12 @@ class _UserRow extends StatelessWidget {
                       destructive: true,
                       onTap: busy ? null : onBanAccount,
                     ),
+                if (canMute)
+                  _ActionChip(
+                    text: 'Mute',
+                    destructive: true,
+                    onTap: busy ? null : onMute,
+                  ),
               ],
             ),
           ],
@@ -1057,9 +1077,11 @@ class _InfoTab extends StatelessWidget {
         Text('Akses kamu: ${_roleName(role)}', style: title),
         const SizedBox(height: 8),
         const Text(
-          'Developer: set/cabut role, ban dan unban akun, ban dan unban device.\n'
-          'Admin: ban dan unban akun.\n'
-          'Moderator: melihat daftar user.',
+          'Developer: set/cabut role, ban dan unban akun, ban dan unban device, mute chat.\n'
+          'Admin: ban dan unban akun, mute chat.\n'
+          'Moderator: melihat daftar user, mute chat.\n\n'
+          'Mute berlaku di Chat Global, Clan, dan Komentar. Hanya bisa ke user '
+          'dengan role lebih rendah. Untuk mencabutnya, tekan Mute lagi di user itu.',
           style: body,
         ),
         const SizedBox(height: 22),
