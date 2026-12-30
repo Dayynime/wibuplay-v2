@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers.dart';
 import '../../redesign/z_kit.dart';
+import '../achievement/achievement_screen.dart';
 import '../clan/clan_browse_screen.dart';
+import '../ludo/ludo_webview_screen.dart';
 import '../store/coin_screen.dart';
 import '../store/premium_screen.dart';
 import '../xp/xp_leaderboard_screen.dart';
@@ -16,7 +18,11 @@ import '../xp/xp_leaderboard_screen.dart';
 // Tampil sebagai kartu kecil melayang di bawah (bukan satu layar penuh);
 // app di belakangnya tetap terlihat. Ketuk luar kartu / ✕ = tutup.
 //
-// Cara pakai di update berikutnya: ganti [kWhatsNewId] dan isi [_tips].
+// Cara pakai di update berikutnya: pindahkan isi [_tips] ke [_tipsBefore],
+// [kWhatsNewId] ke [_beforeId], lalu isi yang baru. User yang melompati versi
+// sebelumnya melihat keduanya; yang sudah lihat cuma dapat yang baru.
+// 3.3.1: ZenFish (pengganti Zenime Town), badge achievement baru, bonus XP
+// Premium tidak masuk leaderboard.
 // 3.3.0: Pilih metode QRIS, Top up ZCoin di app, Tokusatsu, DM, cari teman
 // nama/ID, Nobar Mode Bioskop, Nobar donghua, XP Harian/Mingguan, Clan baru,
 // notif di atas.
@@ -24,7 +30,8 @@ import '../xp/xp_leaderboard_screen.dart';
 // langsung ditandai sudah lihat (lewat OnboardingGate).
 // -----------------------------------------------------------------------------
 
-const String kWhatsNewId = '3.3.0';
+const String kWhatsNewId = '3.3.1';
+const String _beforeId = '3.3.0';
 
 /// Dipasang di dalam AuthGate (user sudah login), membungkus AppShell.
 class WhatsNewHost extends ConsumerStatefulWidget {
@@ -41,16 +48,18 @@ class _WhatsNewHostState extends ConsumerState<WhatsNewHost> {
   void initState() {
     super.initState();
     final store = ref.read(localStoreProvider);
-    if (store.whatsNewSeenId == kWhatsNewId) return;
+    final seen = store.whatsNewSeenId;
+    if (seen == kWhatsNewId) return;
+    final tips = [..._tips, if (seen != _beforeId) ..._tipsBefore];
     // Tandai dulu, jadi tetap sekali walau app ditutup di tengah petunjuk.
     unawaited(store.setWhatsNewSeenId(kWhatsNewId));
     Timer(const Duration(milliseconds: 1200), () {
       if (!mounted) return;
-      _show(context);
+      _show(context, tips);
     });
   }
 
-  Future<void> _show(BuildContext context) async {
+  Future<void> _show(BuildContext context, List<_Tip> tips) async {
     final nav = Navigator.of(context);
     final open = await showGeneralDialog<WidgetBuilder>(
       context: context,
@@ -58,7 +67,7 @@ class _WhatsNewHostState extends ConsumerState<WhatsNewHost> {
       barrierLabel: 'Tutup',
       barrierColor: const Color(0x59000000),
       transitionDuration: const Duration(milliseconds: 320),
-      pageBuilder: (_, __, ___) => const _WhatsNewTip(),
+      pageBuilder: (_, __, ___) => _WhatsNewTip(tips: tips),
       transitionBuilder: (_, a, __, child) {
         final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return FadeTransition(
@@ -106,6 +115,48 @@ class _Tip {
 }
 
 final List<_Tip> _tips = [
+  _Tip(
+    icon: Icons.phishing_rounded,
+    color: const Color(0xFF4CC3FF),
+    jp: '釣り',
+    title: 'ZenFish, game mancing baru',
+    desc: 'Mancing bareng pemain lain di 7 pulau. Kumpulkan 746 jenis ikan, lawan bos laut, '
+        'dan pajang tangkapanmu di akuarium. Baru pertama main? Pak Jala siap menuntunmu.',
+    action: 'Main sekarang',
+    open: (_) => const LudoWebViewScreen.zenFish(),
+  ),
+  const _Tip(
+    icon: Icons.sailing_rounded,
+    color: Color(0xFF7BE0C3),
+    jp: 'お引越し',
+    title: 'Zenime Town pindah ke ZenFish',
+    desc: 'Zenime Town sudah tidak ada lagi di app. Tenang, koin dan ikan yang kamu dapat '
+        'di sana tetap ada di ZenFish. Buka lewat Beranda atau Menu → Games.',
+  ),
+  _Tip(
+    icon: Icons.military_tech_rounded,
+    color: const Color(0xFFC89BFF),
+    jp: '実績',
+    title: 'Badge Achievement baru',
+    desc: 'Semua badge didesain ulang: Perunggu, Perak, Emas, sampai Legenda. '
+        'Badge terbaikmu tampil di profil, jadi teman bisa lihat.',
+    action: 'Lihat badge',
+    open: (_) => const AchievementScreen(),
+  ),
+  _Tip(
+    icon: Icons.leaderboard_rounded,
+    color: const Color(0xFFFFC53D),
+    jp: 'ランキング',
+    title: 'Leaderboard XP lebih adil',
+    desc: 'Bonus XP dari beli Premium tetap menaikkan level, '
+        'tapi tidak lagi dihitung di leaderboard harian, mingguan, dan bulanan.',
+    action: 'Lihat leaderboard',
+    open: (_) => const XpLeaderboardScreen(),
+  ),
+];
+
+/// Isi versi sebelumnya, untuk user yang melompatinya.
+final List<_Tip> _tipsBefore = [
   _Tip(
     icon: Icons.qr_code_2_rounded,
     color: const Color(0xFFFFC53D),
@@ -199,7 +250,9 @@ final List<_Tip> _tips = [
 /// Kartu petunjuk melayang di bawah layar, berganti isi tanpa pindah layar.
 /// Mengembalikan builder halaman tujuan kalau tombol pintasan diketuk.
 class _WhatsNewTip extends StatefulWidget {
-  const _WhatsNewTip();
+  const _WhatsNewTip({required this.tips});
+
+  final List<_Tip> tips;
 
   @override
   State<_WhatsNewTip> createState() => _WhatsNewTipState();
@@ -208,16 +261,18 @@ class _WhatsNewTip extends StatefulWidget {
 class _WhatsNewTipState extends State<_WhatsNewTip> {
   int _i = 0;
 
+  List<_Tip> get _all => widget.tips;
+
   void _go(int d) {
     final n = _i + d;
-    if (n < 0 || n >= _tips.length) return;
+    if (n < 0 || n >= _all.length) return;
     setState(() => _i = n);
   }
 
   @override
   Widget build(BuildContext context) {
-    final tip = _tips[_i];
-    final last = _i == _tips.length - 1;
+    final tip = _all[_i];
+    final last = _i == _all.length - 1;
 
     return SafeArea(
       child: Align(
@@ -256,7 +311,7 @@ class _WhatsNewTipState extends State<_WhatsNewTip> {
                           const ZChip('BARU · v$kWhatsNewId', tone: ZTone.brand),
                           const SizedBox(width: 8),
                           Text(
-                            '${_i + 1}/${_tips.length}',
+                            '${_i + 1}/${_all.length}',
                             style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                           ),
                           const Spacer(),
@@ -287,7 +342,9 @@ class _WhatsNewTipState extends State<_WhatsNewTip> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          for (var k = 0; k < _tips.length; k++)
+                          // Terlalu banyak titik tidak muat; angka di atas sudah cukup.
+                          if (_all.length <= 10)
+                            for (var k = 0; k < _all.length; k++)
                             AnimatedContainer(
                               duration: const Duration(milliseconds: 200),
                               margin: const EdgeInsets.only(right: 5),
